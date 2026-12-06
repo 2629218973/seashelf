@@ -1,0 +1,8 @@
+<Window x:Class="SeaShelf.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="海上书架"
+        Width="1440"
+        Height="900"
+        MinWidth="1280"
+        MinHeight="720" />

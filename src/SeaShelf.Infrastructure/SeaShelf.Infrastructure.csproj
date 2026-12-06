@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SeaShelf.Domain/SeaShelf.Domain.csproj" />
+  </ItemGroup>
+</Project>

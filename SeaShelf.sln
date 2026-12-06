@@ -1,0 +1,117 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Domain", "src\SeaShelf.Domain\SeaShelf.Domain.csproj", "{E4034418-181B-458A-BF2A-000000000001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Application", "src\SeaShelf.Application\SeaShelf.Application.csproj", "{E4034418-181B-458A-BF2A-000000000002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Media", "src\SeaShelf.Media\SeaShelf.Media.csproj", "{E4034418-181B-458A-BF2A-000000000003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Media.Wpf", "src\SeaShelf.Media.Wpf\SeaShelf.Media.Wpf.csproj", "{E4034418-181B-458A-BF2A-000000000004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Metadata", "src\SeaShelf.Metadata\SeaShelf.Metadata.csproj", "{E4034418-181B-458A-BF2A-000000000005}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Games", "src\SeaShelf.Games\SeaShelf.Games.csproj", "{E4034418-181B-458A-BF2A-000000000006}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Data", "src\SeaShelf.Data\SeaShelf.Data.csproj", "{E4034418-181B-458A-BF2A-000000000007}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Infrastructure", "src\SeaShelf.Infrastructure\SeaShelf.Infrastructure.csproj", "{E4034418-181B-458A-BF2A-000000000008}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.App", "src\SeaShelf.App\SeaShelf.App.csproj", "{E4034418-181B-458A-BF2A-000000000009}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Domain.Tests", "tests\SeaShelf.Domain.Tests\SeaShelf.Domain.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000010}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Application.Tests", "tests\SeaShelf.Application.Tests\SeaShelf.Application.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000011}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Media.Tests", "tests\SeaShelf.Media.Tests\SeaShelf.Media.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000012}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Metadata.Tests", "tests\SeaShelf.Metadata.Tests\SeaShelf.Metadata.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000013}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Games.Tests", "tests\SeaShelf.Games.Tests\SeaShelf.Games.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000014}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Data.Tests", "tests\SeaShelf.Data.Tests\SeaShelf.Data.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000015}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.Infrastructure.Tests", "tests\SeaShelf.Infrastructure.Tests\SeaShelf.Infrastructure.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000016}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SeaShelf.App.Tests", "tests\SeaShelf.App.Tests\SeaShelf.App.Tests.csproj", "{E4034418-181B-458A-BF2A-000000000017}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E4034418-181B-458A-BF2A-000000000001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000005}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000006}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000007}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000009}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000010}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000010}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000010}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000010}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000011}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000011}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000011}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000011}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000012}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000012}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000012}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000012}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000013}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000013}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000013}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000013}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000014}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000014}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000014}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000014}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000015}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000015}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000015}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000015}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000016}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000016}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000016}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000016}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000017}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000017}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E4034418-181B-458A-BF2A-000000000017}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E4034418-181B-458A-BF2A-000000000017}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

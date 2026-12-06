@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>SeaShelf</AssemblyName>
+    <RootNamespace>SeaShelf.App</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SeaShelf.Application/SeaShelf.Application.csproj" />
+    <ProjectReference Include="../SeaShelf.Media.Wpf/SeaShelf.Media.Wpf.csproj" />
+  </ItemGroup>
+</Project>

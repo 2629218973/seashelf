@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SeaShelf.Domain/SeaShelf.Domain.csproj" />
+    <ProjectReference Include="../SeaShelf.Infrastructure/SeaShelf.Infrastructure.csproj" />
+    <ProjectReference Include="../SeaShelf.Data/SeaShelf.Data.csproj" />
+    <ProjectReference Include="../SeaShelf.Media/SeaShelf.Media.csproj" />
+    <ProjectReference Include="../SeaShelf.Metadata/SeaShelf.Metadata.csproj" />
+    <ProjectReference Include="../SeaShelf.Games/SeaShelf.Games.csproj" />
+  </ItemGroup>
+</Project>
