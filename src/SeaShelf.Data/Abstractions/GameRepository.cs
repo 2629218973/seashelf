@@ -16,6 +16,7 @@ public interface IGameRepository
     Task<IReadOnlyList<GameCard>> QueryAsync(
         string? keyword, int page, int pageSize, CancellationToken ct = default);
     Task<StoredGame?> GetAsync(long itemId, CancellationToken ct = default);
+    Task<StoredGame?> FindSteamAsync(long libraryId, string appId, CancellationToken ct = default);
     Task<StoredGame> UpsertAsync(GameRegistration game, CancellationToken ct = default);
     Task SetCoverAsync(
         long itemId, string? relativePath, bool locked, CancellationToken ct = default);

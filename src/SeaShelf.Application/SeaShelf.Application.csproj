@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../SeaShelf.Domain/SeaShelf.Domain.csproj" />
     <ProjectReference Include="../SeaShelf.Infrastructure/SeaShelf.Infrastructure.csproj" />
     <ProjectReference Include="../SeaShelf.Data/SeaShelf.Data.csproj" />

@@ -53,6 +53,11 @@ public interface INetworkMonitor
     event EventHandler<bool>? OnlineChanged;
 }
 
+public interface IConnectivityFailureReporter
+{
+    Task ReportConnectivityFailureAsync(CancellationToken ct = default);
+}
+
 public interface IAppLogger
 {
     void Info(string template, params object?[] args);
