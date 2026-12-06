@@ -25,6 +25,16 @@ public sealed class ItemRepository(IDbContextFactory<SeaShelfDbContext> factory)
         if (query.Types.Count != 0)
             items = items.Where(x => query.Types.Contains(x.Type));
 
+        if (query.IsAnimation is { } animation)
+        {
+            var animated = items.Where(x => x.Genres != null &&
+                (EF.Functions.Like(x.Genres, "%动画%") || EF.Functions.Like(x.Genres, "%动漫%") ||
+                 EF.Functions.Like(x.Genres, "%Animation%") || EF.Functions.Like(x.Genres, "%Anime%")));
+            items = animation ? animated : items.Where(x => x.Genres == null ||
+                !(EF.Functions.Like(x.Genres, "%动画%") || EF.Functions.Like(x.Genres, "%动漫%") ||
+                  EF.Functions.Like(x.Genres, "%Animation%") || EF.Functions.Like(x.Genres, "%Anime%")));
+        }
+
         items = ItemValues.FilterKeyword(items, query.Keyword);
         var total = await items.CountAsync(ct).ConfigureAwait(false);
         var sorted = query.Sort switch
@@ -51,7 +61,7 @@ public sealed class ItemRepository(IDbContextFactory<SeaShelfDbContext> factory)
         var seasons = item.Type == ItemType.Series ? await ReadSeasonsAsync(db, itemId, ct).ConfigureAwait(false) : [];
         return new MediaItemDetail(item.Id, item.Type, item.Title, item.OriginalTitle, item.Year, item.Overview,
             item.Genres, item.PosterPath, item.BackdropPath, item.SeasonNumber, item.EpisodeNumber, item.Artist,
-            item.MatchState, files, seasons, item.RecognitionDismissed, item.PosterLocked);
+            item.MatchState, files, seasons, item.RecognitionDismissed, item.PosterLocked, item.ParentId);
     }
 
     public async Task<IReadOnlyList<MediaItemSummary>> GetSummariesAsync(IReadOnlyList<long> itemIds, CancellationToken ct = default)

@@ -1,0 +1,19 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Controls.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#121417" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#1C2025" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#303840" />
+    <SolidColorBrush x:Key="ForegroundBrush" Color="#F1F4F6" />
+    <SolidColorBrush x:Key="MutedForegroundBrush" Color="#AEBBC4" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#63E0BD" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#39424A" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#1C2025" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1C2025" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F1F4F6" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#F1F4F6" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#314D49" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#F1F4F6" />
+</ResourceDictionary>

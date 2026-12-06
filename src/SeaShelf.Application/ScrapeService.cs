@@ -19,6 +19,8 @@ public sealed class ScrapeService : IScrapeService, ILifecycleParticipant, IAsyn
     private readonly ISettingsService settings;
     private readonly IAppMessenger messenger;
     private readonly IAppLogger logger;
+    private readonly IFileSystem files;
+    private readonly IAppPaths paths;
     private readonly TimeProvider time;
     private readonly Channel<bool> wake = Channel.CreateBounded<bool>(1);
     private readonly SemaphoreSlim schedule = new(1);
@@ -30,7 +32,8 @@ public sealed class ScrapeService : IScrapeService, ILifecycleParticipant, IAsyn
     private ScrapeQueueStatus? publishedStatus;
 
     public ScrapeService(IScrapeRepository queue, IMetadataProvider provider, IArtworkCache artwork,
-        INetworkMonitor network, ISettingsService settings, IAppMessenger messenger, IAppLogger logger, TimeProvider time)
+        INetworkMonitor network, ISettingsService settings, IAppMessenger messenger, IAppLogger logger, TimeProvider time,
+        IFileSystem files, IAppPaths paths)
     {
         this.queue = queue;
         this.provider = provider;
@@ -40,6 +43,8 @@ public sealed class ScrapeService : IScrapeService, ILifecycleParticipant, IAsyn
         this.messenger = messenger;
         this.logger = logger;
         this.time = time;
+        this.files = files;
+        this.paths = paths;
         network.OnlineChanged += NetworkChanged;
         messenger.Subscribe<ScrapeService, ScrapeProgressMessage>(this,
             static (self, message) => self.ProgressChanged?.Invoke(self, new ScrapeProgressEventArgs(message)));
@@ -143,6 +148,34 @@ public sealed class ScrapeService : IScrapeService, ILifecycleParticipant, IAsyn
         await queue.RequeueFailedAsync(time.GetUtcNow(), ct).ConfigureAwait(false);
         Wake();
         await PublishStatusAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task SetManualCoverAsync(long itemId, string localImagePath, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(localImagePath);
+        if (!files.FileExists(localImagePath))
+            throw new FileNotFoundException("找不到所选封面图片。", localImagePath);
+
+        await using var source = files.OpenRead(localImagePath);
+        if (source.CanSeek && source.Length > LocalArtwork.MaximumBytes)
+            throw new InvalidDataException("封面图片不能超过 24 MB。");
+        using var buffer = new MemoryStream();
+        var block = new byte[81920];
+        while (buffer.Length <= LocalArtwork.MaximumBytes)
+        {
+            var read = await source.ReadAsync(block, ct).ConfigureAwait(false);
+            if (read == 0)
+                break;
+            await buffer.WriteAsync(block.AsMemory(0, read), ct).ConfigureAwait(false);
+        }
+        if (buffer.Length > LocalArtwork.MaximumBytes)
+            throw new InvalidDataException("封面图片不能超过 24 MB。");
+
+        var cached = await LocalArtwork.CacheAsync(files, paths.ArtworkDirectory, $"poster-{itemId}", buffer.ToArray(), ct)
+            .ConfigureAwait(false) ?? throw new InvalidDataException("仅支持有效的 JPG、PNG、WebP、BMP 或 GIF 图片。");
+        if (!await queue.SetManualCoverAsync(itemId, cached, time.GetUtcNow(), ct).ConfigureAwait(false))
+            throw new InvalidOperationException("条目不存在，无法设置封面。");
+        messenger.Publish(new LibraryChangedMessage(LibraryChangeKind.MetadataChanged, itemId));
     }
 
     public async Task RestoreAutomaticCoverAsync(long itemId, CancellationToken ct = default)

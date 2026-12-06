@@ -98,6 +98,29 @@ public sealed class RecognitionService(
         return itemId;
     }
 
+    public async Task UpdateManualItemAsync(long itemId, ManualItemInput input, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentException.ThrowIfNullOrWhiteSpace(input.Title);
+        if (input.Year is < 1900 or > 2100)
+            throw new ArgumentOutOfRangeException(nameof(input), "年份必须在 1900 至 2100 之间。");
+
+        var item = await RequireItemAsync(itemId, ct).ConfigureAwait(false);
+        if (input.LibraryId != 0 && input.LibraryId != item.LibraryId)
+            throw new ArgumentException("条目不属于指定的媒体库。", nameof(input));
+        if (input.Type != item.Type)
+            throw new ArgumentException("不能通过手动修正改变条目类型。", nameof(input));
+        if (input.ParentId is { } parentId && parentId != item.ParentId)
+            throw new ArgumentException("不能通过手动修正改变条目的父级。", nameof(input));
+
+        var hasProvider = item.Provider != null && item.ProviderId != null && IsProviderId(item.Provider, item.ProviderId);
+        var plan = new RecognitionPlan(item.ItemId, item.Type, input.Title.Trim(), input.Year,
+            hasProvider ? item.Provider : null, hasProvider ? item.ProviderId : null, 1, MatchState.ManualMatched,
+            NonEmpty(input.OriginalTitle), item.SeasonNumber, item.EpisodeNumber,
+            SaveBinding: hasProvider, EnqueueScrape: false);
+        await ApplyAsync(item, plan, ct).ConfigureAwait(false);
+    }
+
     public async Task DismissPendingAsync(long itemId, CancellationToken ct = default)
     {
         var item = await RequireItemAsync(itemId, ct).ConfigureAwait(false);

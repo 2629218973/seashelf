@@ -1,0 +1,11 @@
+SeaShelf third-party notices staging checklist
+
+Replace this checklist with the actual notices for the installer payload.
+
+- Include the component versions, copyright statements, exact license texts, and corresponding
+  source or source instructions for each redistributed binary where required.
+- Identify the chosen shared LGPL FFmpeg build, libVLC build, and their bundled native libraries
+  and plugins. Carry the upstream notices for every component in those builds.
+- Include the .NET runtime and WPF notices plus licenses and notices from the managed, SQLite,
+  and other package dependencies resolved by the release project.
+- Include the approved TMDB logo. The build adds the attribution statement automatically.

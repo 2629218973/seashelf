@@ -52,6 +52,8 @@ internal static class LocalArtwork
             return ".bmp";
         if (data.Length >= 25 && (data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8)) && data[^1] == 0x3B)
             return ".gif";
+        if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8))
+            return ".webp";
         return null;
     }
 }

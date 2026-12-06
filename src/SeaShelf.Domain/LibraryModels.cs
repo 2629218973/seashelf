@@ -27,7 +27,7 @@ public sealed record MediaItemDetail(
     int? SeasonNumber, int? EpisodeNumber, string? Artist,
     MatchState MatchState, IReadOnlyList<MediaFileInfo> Files,
     IReadOnlyList<SeasonInfo> Seasons,
-    bool RecognitionDismissed = false, bool PosterLocked = false)
+    bool RecognitionDismissed = false, bool PosterLocked = false, long? ParentId = null)
 {
     public IReadOnlyList<MediaFileInfo> Files { get; } = Array.AsReadOnly(Files.ToArray());
 
@@ -57,7 +57,8 @@ public sealed record ItemQuery(
     int Page = 1,
     int PageSize = 60,
     ItemSort Sort = ItemSort.AddedAt,
-    bool Descending = true)
+    bool Descending = true,
+    bool? IsAnimation = null)
 {
     public IReadOnlyList<ItemType> Types { get; } = Array.AsReadOnly(Types.ToArray());
 }

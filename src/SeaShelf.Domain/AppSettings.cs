@@ -85,6 +85,7 @@ public sealed record UiSettings
 {
     public string Theme { get; init; } = "dark";
     public bool SidebarCollapsed { get; init; }
+    public bool OnboardingCompleted { get; init; }
 }
 
 public sealed record LoggingSettings

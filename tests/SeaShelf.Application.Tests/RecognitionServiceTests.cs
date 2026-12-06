@@ -277,6 +277,29 @@ public sealed class RecognitionServiceTests(ITestOutputHelper output)
         Assert.All(samples.Where(sample => sample.ExpectedId == null), sample => Assert.Contains(sample.Path, pending));
     }
 
+    [Fact]
+    public async Task ManualCorrectionUpdatesExistingPendingItemAndPreservesItsFile()
+    {
+        using var store = await CoreAppTestStore.CreateAsync();
+        var library = await store.AddLibraryAsync("video");
+        var path = Path.Combine(library.RootPath, "无法识别的影片.mkv");
+        store.FileSystem.AddFile(path);
+        await store.ScanService().ScanAsync(new ScanScope());
+        var pending = Assert.Single(await store.Items.GetPendingItemsAsync());
+
+        await store.RecognitionService().UpdateManualItemAsync(pending.Id,
+            new ManualItemInput(0, ItemType.Movie, "手动片名", 2020, "Manual Title", null));
+
+        var updated = await store.Items.GetItemAsync(pending.Id);
+        Assert.NotNull(updated);
+        Assert.Equal("手动片名", updated.Title);
+        Assert.Equal("Manual Title", updated.OriginalTitle);
+        Assert.Equal(2020, updated.Year);
+        Assert.Equal(MatchState.ManualMatched, updated.MatchState);
+        Assert.Equal(path, Assert.Single(updated.Files).Path);
+        Assert.Empty(await store.Items.GetPendingItemsAsync());
+    }
+
     private static FileObservation Observation(Library library, string relative) => new(
         Path.Combine(library.RootPath, relative.Replace('/', Path.DirectorySeparatorChar)), relative, 100, DateTimeOffset.UnixEpoch);
 }

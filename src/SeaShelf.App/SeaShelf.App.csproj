@@ -8,6 +8,9 @@
     <RootNamespace>SeaShelf.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SeaShelf.App.Tests" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <ProjectReference Include="../SeaShelf.Application/SeaShelf.Application.csproj" />
     <ProjectReference Include="../SeaShelf.Media.Wpf/SeaShelf.Media.Wpf.csproj" />
   </ItemGroup>

@@ -510,6 +510,26 @@ public sealed class SqliteDataTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ItemQueryFiltersAnimationBeforeCountingAndPaging()
+    {
+        using var store = await Store.CreateAsync();
+        var library = await store.AddLibraryAsync();
+        var animation = await store.Recognition.CreateItemAsync(library.Id, ItemType.Movie, "动画电影", 2024, null, null);
+        var anime = await store.Recognition.CreateItemAsync(library.Id, ItemType.Series, "Anime Series", 2023, null, null);
+        var drama = await store.Recognition.CreateItemAsync(library.Id, ItemType.Movie, "剧情电影", 2022, null, null);
+        await store.ExecuteAsync($"UPDATE items SET genres='动画,奇幻' WHERE id={animation}; " +
+            $"UPDATE items SET genres='Anime, Drama' WHERE id={anime}; " +
+            $"UPDATE items SET genres='剧情' WHERE id={drama};");
+
+        var animated = await store.Items.QueryItemsAsync(new ItemQuery([], IsAnimation: true));
+        var liveAction = await store.Items.QueryItemsAsync(new ItemQuery([], IsAnimation: false));
+
+        Assert.Equal(2, animated.Total);
+        Assert.Equal(new[] { animation, anime }.Order(), animated.Items.Select(x => x.Id).Order());
+        Assert.Equal(drama, Assert.Single(liveAction.Items).Id);
+    }
+
+    [Fact]
     public async Task TenThousandItemsReturnStablePagesAndCountMatchesWithinBudget()
     {
         using var store = await Store.CreateAsync();

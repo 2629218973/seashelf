@@ -17,6 +17,7 @@ public interface IScrapeService
     void Pause();
     void Resume();
     Task RetryFailedAsync(CancellationToken ct = default);
+    Task SetManualCoverAsync(long itemId, string localImagePath, CancellationToken ct = default);
     Task RestoreAutomaticCoverAsync(long itemId, CancellationToken ct = default);
     event EventHandler<ScrapeProgressEventArgs>? ProgressChanged;
 }

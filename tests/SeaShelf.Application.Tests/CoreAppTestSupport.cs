@@ -80,7 +80,8 @@ internal sealed class CoreAppTestStore : IDisposable
         Provider, Network, Settings, FileSystem, MusicTags, Paths, new RecognitionAlgorithm(), Messenger);
 
     public ScrapeService ScrapeService(IScrapeRepository? repository = null) =>
-        new(repository ?? Scrapes, Provider, Artwork, Network, Settings, Messenger, CoreTestLogger.Instance, Clock);
+        new(repository ?? Scrapes, Provider, Artwork, Network, Settings, Messenger, CoreTestLogger.Instance, Clock,
+            FileSystem, Paths);
 
     public async Task<Library> AddLibraryAsync(string folder, LibraryType type = LibraryType.Video)
     {
