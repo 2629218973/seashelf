@@ -77,11 +77,15 @@ public sealed class SettingsView : UserControl
         password.SetResourceReference(Control.ForegroundProperty, "ForegroundBrush");
         password.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
         password.SetValue(AutomationProperties.NameProperty, label);
-        password.SetBinding(DataContextProperty, "Draft");
-        password.DataContextChanged += (_, e) => password.Password = e.NewValue is SettingsDraft draft ? get(draft) : "";
+        password.SetBinding(FrameworkElement.TagProperty, new Binding("Draft") { NotifyOnTargetUpdated = true });
+        password.TargetUpdated += (_, e) =>
+        {
+            if (e.Property == FrameworkElement.TagProperty)
+                password.Password = password.Tag is SettingsDraft draft ? get(draft) : "";
+        };
         password.PasswordChanged += (_, _) =>
         {
-            if (password.DataContext is SettingsDraft draft)
+            if (password.Tag is SettingsDraft draft)
                 set(draft, password.Password);
         };
         return Stack(Text(label, true), password);

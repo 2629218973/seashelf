@@ -1,6 +1,10 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using SeaShelf.App.Pages;
+using SeaShelf.App.ViewModels;
+using SeaShelf.Domain;
 
 namespace SeaShelf.App.Tests;
 
@@ -36,5 +40,49 @@ public sealed class PageVisualSmokeTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
+    public async Task SettingsSecretBoxesWriteIntoTheCurrentDraft()
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var draft = new SettingsDraft(new AppSettings());
+                var page = new SettingsView { DataContext = new { Draft = draft } };
+                page.Measure(new Size(1000, 900));
+                page.Arrange(new Rect(0, 0, 1000, 900));
+                page.UpdateLayout();
+                var secret = Descendants<PasswordBox>(page).Single(box =>
+                    (string)box.GetValue(AutomationProperties.NameProperty) == "SteamGridDB 密钥");
+
+                secret.Password = "saved-steam-grid-key";
+
+                Assert.Equal("saved-steam-grid-key", draft.SteamGridDbKey);
+                finished.SetResult();
+            }
+            catch (Exception failure)
+            {
+                finished.SetException(failure);
+            }
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+                yield return match;
+            foreach (var nested in Descendants<T>(child))
+                yield return nested;
+        }
     }
 }
