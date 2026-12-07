@@ -108,6 +108,19 @@ Assert-X64Binary (Get-RequiredFile $staging 'SeaShelf.exe')
 $null = Get-RequiredFile $staging 'coreclr.dll'
 
 if ($PublishOnly) {
+    if ($FFmpegDirectory) {
+        $FFmpegDirectory = Get-InputDirectory $FFmpegDirectory 'FFmpegDirectory'
+        $developmentFfmpeg = Get-RequiredFile $FFmpegDirectory 'ffmpeg.exe'
+        $developmentFfprobe = Get-RequiredFile $FFmpegDirectory 'ffprobe.exe'
+        Assert-X64Binary $developmentFfmpeg
+        Assert-X64Binary $developmentFfprobe
+        $ffmpegTarget = New-Item -ItemType Directory -Path (Join-Path $staging 'ffmpeg') -Force
+        $developmentLibraries = @(Get-ChildItem -LiteralPath $FFmpegDirectory -File -Filter '*.dll' |
+            Select-Object -ExpandProperty FullName)
+        $developmentFiles = @($developmentFfmpeg, $developmentFfprobe) + $developmentLibraries
+        Copy-Item -LiteralPath $developmentFiles -Destination $ffmpegTarget.FullName
+        Write-Warning 'Development publish contains the supplied FFmpeg build; it has not passed release-license validation.'
+    }
     Write-Output "Self-contained development publish: $staging"
     return
 }
