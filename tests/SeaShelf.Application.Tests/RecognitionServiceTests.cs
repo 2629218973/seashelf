@@ -194,7 +194,7 @@ public sealed class RecognitionServiceTests(ITestOutputHelper output)
         Assert.Equal(1, summary.Pending);
         var series = Assert.Single((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Series]))).Items);
         var seasons = await store.Items.GetSeasonsAsync(series.Id);
-        Assert.Equal(new[] { 0, 1 }, seasons.Select(value => value.Number));
+        Assert.Equal(new int?[] { 0, 1 }, seasons.Select(value => value.Number));
         var regular = Assert.Single(await store.Items.GetEpisodesAsync(seasons[1].Id));
         Assert.Equal(2, regular.Number);
         var special = await store.Items.GetEpisodesAsync(seasons[0].Id);
@@ -235,10 +235,99 @@ public sealed class RecognitionServiceTests(ITestOutputHelper output)
         var series = Assert.Single((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Series]))).Items);
         Assert.Equal("剑来", series.Title);
         var season = Assert.Single(await store.Items.GetSeasonsAsync(series.Id));
-        Assert.Equal(1, season.Number);
+        Assert.Equal("未知季", season.Title);
+        Assert.Null(season.Number);
+        Assert.Null((await store.Recognition.GetRecognitionInfoAsync(season.Id))?.SeasonNumber);
         var episodes = await store.Items.GetEpisodesAsync(season.Id);
         Assert.Equal(Enumerable.Range(1, 27), episodes.Select(episode => episode.Number));
         Assert.Empty(store.Provider.Searches);
+    }
+
+    [Fact]
+    public async Task ConfirmingSeriesWithoutSeasonEvidenceLeavesEpisodesUnboundUntilSeasonAssignment()
+    {
+        using var store = await CoreAppTestStore.CreateAsync();
+        var library = await store.AddLibraryAsync("视频");
+        var directory = Path.Combine(library.RootPath, "剑来");
+        store.FileSystem.AddDirectory(directory);
+        foreach (var name in new[] { "01 4K.mp4", "02 4K.mp4", "03 4K.mp4" })
+            store.FileSystem.AddFile(Path.Combine(directory, name));
+        store.Network.SetOnline(false);
+        await store.ScanService().ScanAsync(new ScanScope());
+        var series = Assert.Single((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Series]))).Items);
+        var season = Assert.Single(await store.Items.GetSeasonsAsync(series.Id));
+        var episodes = await store.Items.GetEpisodesAsync(season.Id);
+        var service = store.RecognitionService();
+
+        await service.AcceptCandidateAsync(episodes[0].Id,
+            new RecognitionCandidate("tmdb", "2100", "剑来", null, 2024, 1, null));
+
+        Assert.Equal("2100", (await store.Recognition.GetRecognitionInfoAsync(series.Id))?.ProviderId);
+        Assert.Equal(1, (await store.Scrapes.GetCountsAsync()).Pending);
+        foreach (var episode in episodes)
+        {
+            var info = await store.Recognition.GetRecognitionInfoAsync(episode.Id);
+            Assert.Null(info?.SeasonNumber);
+            Assert.Null(info?.ProviderId);
+            Assert.Single(await store.Items.GetFilesAsync(episode.Id));
+        }
+
+        store.Changes.Clear();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.SetSeasonNumberAsync(episodes[0].Id, -1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetSeasonNumberAsync(series.Id, 2));
+        Assert.Empty(store.Changes);
+
+        await service.SetSeasonNumberAsync(episodes[0].Id, 2);
+        Assert.Equal(new LibraryChangedMessage(LibraryChangeKind.RecognitionChanged, episodes[0].Id, library.Id),
+            Assert.Single(store.Changes));
+
+        store.Provider.Search = (_, _, _, _) => new(OperationStatus.Success, [new("2100", "剑来", null, 2024, null)]);
+        store.Network.SetOnline(true);
+        await service.RecheckAsync(episodes[0].Id);
+
+        var corrected = Assert.Single(await store.Items.GetSeasonsAsync(series.Id));
+        Assert.Equal((season.Id, 2, "第 2 季"), (corrected.Id, corrected.Number, corrected.Title));
+        foreach (var episode in episodes)
+        {
+            var info = await store.Recognition.GetRecognitionInfoAsync(episode.Id);
+            Assert.Equal(2, info?.SeasonNumber);
+            Assert.Equal($"2100:2:{episode.Number}", info?.ProviderId);
+        }
+        Assert.Equal(4, (await store.Scrapes.GetCountsAsync()).Pending);
+    }
+
+    [Fact]
+    public async Task AssigningSpecialsBeforeSeriesConfirmationQueuesOnlyAfterTheSeriesIsConfirmed()
+    {
+        using var store = await CoreAppTestStore.CreateAsync();
+        var library = await store.AddLibraryAsync("示例剧");
+        foreach (var name in new[] { "01 4K.mp4", "02 4K.mp4", "03 4K.mp4" })
+            store.FileSystem.AddFile(Path.Combine(library.RootPath, name));
+        store.Network.SetOnline(false);
+        await store.ScanService().ScanAsync(new ScanScope());
+        var series = Assert.Single((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Series]))).Items);
+        var season = Assert.Single(await store.Items.GetSeasonsAsync(series.Id));
+        var service = store.RecognitionService();
+
+        await service.SetSeasonNumberAsync(season.Id, 0);
+
+        Assert.Equal(0, (await store.Recognition.GetRecognitionInfoAsync(season.Id))?.SeasonNumber);
+        Assert.Equal(0, (await store.Scrapes.GetCountsAsync()).Pending);
+
+        await service.AcceptCandidateAsync(series.Id, new RecognitionCandidate("tmdb", "42", "示例剧", null, 2024, 1, null));
+
+        var corrected = Assert.Single(await store.Items.GetSeasonsAsync(series.Id));
+        Assert.Equal((season.Id, "特别篇"), (corrected.Id, corrected.Title));
+        Assert.Equal(0, corrected.Number);
+        var episodes = await store.Items.GetEpisodesAsync(season.Id);
+        Assert.Equal(3, episodes.Count);
+        foreach (var episode in episodes)
+        {
+            var info = await store.Recognition.GetRecognitionInfoAsync(episode.Id);
+            Assert.Equal(0, info?.SeasonNumber);
+            Assert.Equal($"42:0:{episode.Number}", info?.ProviderId);
+        }
+        Assert.Equal(4, (await store.Scrapes.GetCountsAsync()).Pending);
     }
 
     [Fact]

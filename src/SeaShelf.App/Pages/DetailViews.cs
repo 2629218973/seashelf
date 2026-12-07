@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -13,6 +14,10 @@ public sealed class VideoDetailsView : UserControl
     {
         var play = BoundButton("PlayLabel", "Play");
         EnabledWhen(play, "CanPlay");
+        var recheck = Button("重新识别", "Recheck");
+        EnabledWhen(recheck, "CanRecheck");
+        var recognitionStatus = BoundText("RecognitionNotice");
+        recognitionStatus.SetValue(AutomationProperties.LiveSettingProperty, AutomationLiveSetting.Polite);
         var versionRows = Row(TemplateLabel("Path", wrap: true), TemplateLabel("Height", "{0}p"), TemplateLabel("VideoCodec"));
         versionRows.VisualTree.SetBinding(UIElement.OpacityProperty, new Binding("Missing") { Converter = PageValueConverter.MissingOpacity });
         var versions = List("Files", versionRows);
@@ -24,8 +29,13 @@ public sealed class VideoDetailsView : UserControl
         var episodes = List("Episodes", EpisodeTemplate());
         episodes.MaxHeight = 360;
         episodes.SetBinding(Selector.SelectedItemProperty, new Binding("SelectedEpisode") { Mode = BindingMode.TwoWay });
-        var series = Stack(Heading("季和剧集", 19), Choice("Detail.Seasons", "SelectedSeason", "Number", "选择季"), episodes);
+        var series = Stack(Heading("季和剧集", 19), LocalSeasonChoice("Detail.Seasons", "SelectedSeason", "选择季"));
         VisibleWhen(series, "IsSeries");
+        VisibleWhen(episodes, "IsSeries");
+        var saveSeason = Button("保存季号", "SaveSeason");
+        EnabledWhen(saveSeason, "CanSaveSeason");
+        var seasonEditor = Stack(Text("调整当前条目的本地季号（0 表示特别篇）"), Toolbar(SeasonNumberChoice(), saveSeason));
+        VisibleWhen(seasonEditor, "ShowSeasonEditor");
 
         var backdrop = new ArtworkView { AspectRatio = 4, MaxHeight = 200, Margin = new(0, 0, 0, 14) };
         backdrop.SetBinding(ArtworkView.PathProperty, "Detail.BackdropPath");
@@ -37,9 +47,10 @@ public sealed class VideoDetailsView : UserControl
 
         var detail = Hero(Artwork("Detail.PosterPath", 155, 2d / 3), Stack(BoundHeading("Detail.Title"),
             BoundText("Detail.OriginalTitle"), Toolbar(BoundText("Detail.Year"), BoundText("Detail.Genres"), BoundText("Duration")),
-            BoundText("Detail.Overview"), BoundText("FileNotice"), Toolbar(play, Button("重新识别", "Recheck"),
-                Button("换本地封面", "ChooseCover"), Button("恢复自动封面", "RestoreCover"))));
-        Content = Frame(Scroll(Stack(Button("返回", "Back"), Loading(), Error(), backdrop, detail, series, versionsSection)));
+            BoundText("Detail.Overview"), BoundText("FileNotice"), Toolbar(play, recheck,
+                Button("换本地封面", "ChooseCover"), Button("恢复自动封面", "RestoreCover")), recognitionStatus));
+        Content = Frame(Scroll(Stack(Button("返回", "Back"), Loading(), Error(), backdrop, detail, series, seasonEditor,
+            BoundText("SeasonNotice"), episodes, versionsSection)));
     }
 
     private static DataTemplate EpisodeTemplate()

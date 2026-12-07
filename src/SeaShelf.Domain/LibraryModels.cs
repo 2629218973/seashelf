@@ -38,7 +38,7 @@ public sealed record MediaFileInfo(
     long Id, string Path, long SizeBytes, long? DurationMs,
     int? Width, int? Height, string? VideoCodec, bool Missing = false);
 
-public sealed record SeasonInfo(long Id, int Number, string? Title, int EpisodeCount);
+public sealed record SeasonInfo(long Id, int? Number, string? Title, int EpisodeCount);
 
 public sealed record EpisodeInfo(
     long Id, int Number, string Title, long DurationMs,

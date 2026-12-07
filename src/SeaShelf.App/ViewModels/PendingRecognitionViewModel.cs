@@ -11,10 +11,14 @@ public sealed class PendingRecognitionViewModel : PageViewModel
     private readonly IRecognitionCandidateSearch candidateSearch;
     private IReadOnlyList<MediaItemSummary> items = [];
     private IReadOnlyList<RecognitionCandidate> candidates = [];
+    private IReadOnlyList<SeasonInfo> seriesSeasons = [];
     private MediaItemSummary? selectedItem;
+    private SeasonInfo? selectedLocalSeason;
     private string title = "";
     private string originalTitle = "";
     private string year = "";
+    private string seasonNumber = "";
+    private int? originalSeasonNumber;
     private string? notice;
 
     public PendingRecognitionViewModel(ILibraryService library, IRecognitionService recognition,
@@ -26,7 +30,7 @@ public sealed class PendingRecognitionViewModel : PageViewModel
         Back = Command(navigation.GoBack);
         Refresh = Command(RefreshAsync);
         SearchCandidates = Command(SearchCandidatesAsync);
-        AcceptCandidate = Command<RecognitionCandidate>(candidate => ChangeItemAsync(id => recognition.AcceptCandidateAsync(id, candidate)));
+        AcceptCandidate = Command<RecognitionCandidate>(AcceptCandidateAsync);
         Ignore = Command(() => ChangeItemAsync(id => recognition.DismissPendingAsync(id)));
         Recheck = Command(() => ChangeItemAsync(id => recognition.RecheckAsync(id)));
         SaveManual = Command(SaveManualAsync);
@@ -50,17 +54,48 @@ public sealed class PendingRecognitionViewModel : PageViewModel
             Title = value?.Title ?? "";
             OriginalTitle = value?.OriginalTitle ?? "";
             Year = value?.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            SeasonNumber = "";
+            originalSeasonNumber = null;
+            SeriesSeasons = [];
+            SelectedLocalSeason = null;
             Candidates = [];
             Notice = null;
             Changed(nameof(HasSelection));
+            Changed(nameof(IsSeriesCandidate));
+            Changed(nameof(CanChooseSeason));
         }
     }
 
     public string Title { get => title; set => Set(ref title, value); }
     public string OriginalTitle { get => originalTitle; set => Set(ref originalTitle, value); }
     public string Year { get => year; set => Set(ref year, value); }
+    public string SeasonNumber { get => seasonNumber; set => Set(ref seasonNumber, value); }
+    public IReadOnlyList<SeasonInfo> SeriesSeasons
+    {
+        get => seriesSeasons;
+        private set
+        {
+            if (Set(ref seriesSeasons, value))
+                Changed(nameof(ShowSeriesSeasonChoice));
+        }
+    }
+    public SeasonInfo? SelectedLocalSeason
+    {
+        get => selectedLocalSeason;
+        set
+        {
+            if (Set(ref selectedLocalSeason, value))
+            {
+                LoadSeasonNumber(value?.Number);
+                Changed(nameof(CanChooseSeason));
+            }
+        }
+    }
     public string? Notice { get => notice; private set => Set(ref notice, value); }
     public bool HasSelection => SelectedItem != null;
+    public bool IsSeriesCandidate => SelectedItem?.Type is ItemType.Series or ItemType.Season or ItemType.Episode;
+    public bool ShowSeriesSeasonChoice => SeriesSeasons.Count > 1;
+    public bool CanChooseSeason => SeasonTargetId.HasValue;
     public bool IsEmpty => Items.Count == 0;
     public ICommand Back { get; }
     public ICommand Refresh { get; }
@@ -90,10 +125,26 @@ public sealed class PendingRecognitionViewModel : PageViewModel
         Notice = null;
         if (item == null)
             return;
-        var result = await candidateSearch.SearchWithStatusAsync(item.Type, Title, ParseYear(), ct);
+        var candidateTask = candidateSearch.SearchWithStatusAsync(item.Type, Title, ParseYear(), ct);
+        var itemTask = IsSeriesCandidate ? library.GetItemAsync(item.Id, ct) : Task.FromResult<MediaItemDetail?>(null);
+        await Task.WhenAll(candidateTask, itemTask);
+        var result = await candidateTask;
         ct.ThrowIfCancellationRequested();
         if (SelectedItem?.Id != item.Id)
             return;
+        var details = await itemTask;
+        if (item.Type == ItemType.Series && details != null)
+        {
+            var previous = SelectedLocalSeason?.Id;
+            SeriesSeasons = details.Seasons;
+            SelectedLocalSeason = SeriesSeasons.Count == 1 ? SeriesSeasons[0] : SeriesSeasons.FirstOrDefault(season => season.Id == previous);
+        }
+        else
+        {
+            originalSeasonNumber = details?.SeasonNumber;
+            if (string.IsNullOrWhiteSpace(SeasonNumber))
+                LoadSeasonNumber(originalSeasonNumber);
+        }
         Candidates = result.Value ?? [];
         Notice = result.Status switch
         {
@@ -104,6 +155,53 @@ public sealed class PendingRecognitionViewModel : PageViewModel
             _ => null
         };
     });
+
+    public Task AcceptCandidateAsync(RecognitionCandidate candidate) => RunAsync(async () =>
+    {
+        if (SelectedItem is not { } item || !Candidates.Contains(candidate))
+            return;
+
+        Notice = null;
+        int? savedSeason = null;
+        try
+        {
+            if (SeasonTargetId is { } target && (originalSeasonNumber.HasValue || !string.IsNullOrWhiteSpace(SeasonNumber)))
+            {
+                var season = ParseSeasonNumber(SeasonNumber);
+                if (season != originalSeasonNumber)
+                {
+                    await recognition.SetSeasonNumberAsync(target, season);
+                    savedSeason = season;
+                    if (SelectedItem?.Id == item.Id)
+                        originalSeasonNumber = season;
+                }
+            }
+
+            await recognition.AcceptCandidateAsync(item.Id, candidate);
+        }
+        catch
+        {
+            if (savedSeason is { } season)
+                Notice = $"已保存季号 {season}。确认系列候选失败，请重试。";
+            throw;
+        }
+
+        await RefreshAsync();
+        Notice = savedSeason is { } number ? $"已确认候选并保存季号 {number}。" : "已确认候选。";
+    });
+
+    private long? SeasonTargetId => SelectedItem?.Type switch
+    {
+        ItemType.Season or ItemType.Episode => SelectedItem.Id,
+        ItemType.Series => SelectedLocalSeason?.Id,
+        _ => null
+    };
+
+    private void LoadSeasonNumber(int? number)
+    {
+        originalSeasonNumber = number;
+        SeasonNumber = number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    }
 
     private Task SaveManualAsync() => ChangeItemAsync(id => recognition.UpdateManualItemAsync(id,
         new ManualItemInput(0, SelectedItem!.Type, Title, ParseYear(), OriginalTitle, null)));

@@ -179,13 +179,14 @@ public sealed class ScrapeRepository(IDbContextFactory<SeaShelfDbContext> factor
             queued.Priority = Math.Min(queued.Priority, priority);
             queued.UpdatedAt = now;
         }
-        else if (resetCompleted && queued.State is ScrapeEntryState.Done or ScrapeEntryState.Failed)
+        else if (resetCompleted && (queued.State != ScrapeEntryState.Pending || queued.Attempts != 0 ||
+            queued.NextAttemptAt != null || queued.LastError != null))
         {
+            queued.Priority = queued.State == ScrapeEntryState.Pending ? Math.Min(queued.Priority, priority) : priority;
             queued.State = ScrapeEntryState.Pending;
             queued.NextAttemptAt = null;
             queued.Attempts = 0;
             queued.LastError = null;
-            queued.Priority = priority;
             queued.UpdatedAt = now;
         }
         else if (queued.State == ScrapeEntryState.Pending && priority < queued.Priority)

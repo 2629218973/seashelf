@@ -114,6 +114,132 @@ public sealed class PageViewModelTests
     }
 
     [Fact]
+    public async Task VideoDetailsShowsRecheckingProgressAndOutcome()
+    {
+        var library = new PageTestLibrary { Item = Detail(1, ItemType.Movie) };
+        var pending = Completion<bool>();
+        var service = new PageTestRecognition(library) { RecheckAction = (_, _) => pending.Task };
+        var vm = new VideoDetailsViewModel(library, service, new PageTestPlayback(), new PageTestMaintenance(),
+            new PageTestDialogs(), new PageTestNavigation());
+        await vm.ActivateAsync(1L);
+        var recheck = vm.RecheckAsync();
+        Assert.False(vm.CanRecheck);
+        Assert.Equal("正在重新识别…", vm.RecognitionNotice);
+
+        library.Item = library.Item with { MatchState = MatchState.Suggested };
+        pending.SetResult(true);
+        await recheck;
+        Assert.True(vm.CanRecheck);
+        Assert.Contains("候选待确认", vm.RecognitionNotice);
+        Assert.Contains("无法连接 TMDB", vm.RecognitionNotice);
+
+        library.Item = library.Item with { MatchState = MatchState.AutoMatched, Title = "识别后的标题" };
+        await vm.RecheckAsync();
+        Assert.Equal("识别后的标题", vm.Detail?.Title);
+        Assert.Contains("已更新", vm.RecognitionNotice);
+
+        service.RecheckAction = (_, _) => Task.FromException(new InvalidOperationException("无法读取条目"));
+        await vm.RecheckAsync();
+        Assert.True(vm.CanRecheck);
+        Assert.Contains("遇到错误", vm.RecognitionNotice);
+        Assert.Equal("无法读取条目", vm.Error);
+    }
+
+    [Fact]
+    public async Task PendingSeriesCanCorrectTheSelectedLocalSeasonBeforeConfirmingItsCandidate()
+    {
+        var series = Summary(1, "系列") with { Type = ItemType.Series };
+        var seasons = new[] { new SeasonInfo(2, 1, "第一季", 7), new SeasonInfo(3, 3, "第三季", 10) };
+        var library = new PageTestLibrary { Pending = [series], Item = Detail(1, ItemType.Series, seasons: seasons) };
+        var candidate = new RecognitionCandidate("tmdb", "12", "系列", null, 2026, 0.8, null);
+        var service = new PageTestRecognition(library) { Candidates = [candidate] };
+        var vm = new PendingRecognitionViewModel(library, service, service, new PageTestNavigation());
+        await vm.ActivateAsync(null);
+        await vm.SearchCandidatesAsync();
+        Assert.True(vm.IsSeriesCandidate);
+        Assert.True(vm.ShowSeriesSeasonChoice);
+        Assert.False(vm.CanChooseSeason);
+
+        vm.SelectedLocalSeason = seasons[1];
+        Assert.Equal("3", vm.SeasonNumber);
+        vm.SeasonNumber = "1000";
+        await vm.AcceptCandidateAsync(candidate);
+        Assert.Contains("0 至 999", vm.Error);
+        Assert.Null(service.CorrectedSeason);
+        Assert.Null(service.Accepted);
+
+        vm.SeasonNumber = "0";
+        service.AcceptAction = (_, _) =>
+        {
+            Assert.Equal((3L, 0), service.CorrectedSeason);
+            return Task.FromException(new InvalidOperationException("确认失败"));
+        };
+        await vm.AcceptCandidateAsync(candidate);
+        Assert.Equal((3L, 0), service.CorrectedSeason);
+        Assert.True(vm.HasSelection);
+        Assert.Contains("已保存季号 0", vm.Notice);
+        Assert.Equal("确认失败", vm.Error);
+
+        service.AcceptAction = (_, _) => Task.CompletedTask;
+        await vm.AcceptCandidateAsync(candidate);
+        Assert.Equal(1, service.Accepted);
+        Assert.True(vm.IsEmpty);
+        Assert.Equal("已确认候选。", vm.Notice);
+    }
+
+    [Fact]
+    public async Task DetailsCorrectsTheSelectedSeasonAndRefreshesItsSelection()
+    {
+        var seasons = new[] { new SeasonInfo(2, 1, "第一季", 7), new SeasonInfo(3, 3, "第三季", 10) };
+        var library = new PageTestLibrary { Item = Detail(1, ItemType.Series, seasons: seasons) };
+        var service = new PageTestRecognition(library)
+        {
+            SetSeasonAction = (_, number) =>
+            {
+                library.Item = Detail(1, ItemType.Series, seasons: [seasons[0], seasons[1] with { Number = number }]);
+                return Task.CompletedTask;
+            }
+        };
+        var vm = new VideoDetailsViewModel(library, service, new PageTestPlayback(), new PageTestMaintenance(),
+            new PageTestDialogs(), new PageTestNavigation());
+        await vm.ActivateAsync(1L);
+        Assert.True(vm.ShowSeasonEditor);
+        Assert.Equal("1", vm.SeasonNumber);
+        vm.SelectedSeason = seasons[1];
+        Assert.Equal("3", vm.SeasonNumber);
+        vm.SeasonNumber = "2";
+        await vm.SaveSeasonAsync();
+        Assert.Equal((3L, 2), service.CorrectedSeason);
+        Assert.Equal(2, vm.SelectedSeason?.Number);
+        Assert.Contains("第 2 季", vm.SeasonNotice);
+    }
+
+    [Fact]
+    public async Task AnUnknownLocalSeasonIsNotPresentedOrSavedAsSpecials()
+    {
+        var summary = Summary(1, "系列") with { Type = ItemType.Series };
+        var season = new SeasonInfo(2, null, null, 7);
+        var library = new PageTestLibrary { Pending = [summary], Item = Detail(1, ItemType.Series, seasons: [season]) };
+        var candidate = new RecognitionCandidate("tmdb", "12", "系列", null, 2026, 0.8, null);
+        var service = new PageTestRecognition(library) { Candidates = [candidate] };
+        var navigation = new PageTestNavigation();
+        var detail = new VideoDetailsViewModel(library, service, new PageTestPlayback(), new PageTestMaintenance(),
+            new PageTestDialogs(), navigation);
+        await detail.ActivateAsync(1L);
+        Assert.True(detail.ShowSeasonEditor);
+        Assert.Empty(detail.SeasonNumber);
+
+        var vm = new PendingRecognitionViewModel(library, service, service, navigation);
+        await vm.ActivateAsync(null);
+        await vm.SearchCandidatesAsync();
+        Assert.True(vm.CanChooseSeason);
+        Assert.Empty(vm.SeasonNumber);
+        await vm.AcceptCandidateAsync(candidate);
+        Assert.Equal(1, service.Accepted);
+        Assert.Null(service.CorrectedSeason);
+    }
+
+    [Fact]
     public async Task AlbumLoadsQueueAndKeepsListeningAcrossNavigation()
     {
         var playback = new PageTestPlayback();
@@ -331,8 +457,9 @@ public sealed class PageViewModelTests
 
     private static MediaItemSummary Summary(long id, string title) => new(id, ItemType.Movie, title, null, null, null, MatchState.Suggested);
 
-    private static MediaItemDetail Detail(long id, ItemType type, IReadOnlyList<MediaFileInfo>? files = null) =>
-        new(id, type, "本地条目", null, null, null, null, null, null, null, null, null, MatchState.Suggested, files ?? [], []);
+    private static MediaItemDetail Detail(long id, ItemType type, IReadOnlyList<MediaFileInfo>? files = null,
+        IReadOnlyList<SeasonInfo>? seasons = null) =>
+        new(id, type, "本地条目", null, null, null, null, null, null, null, null, null, MatchState.Suggested, files ?? [], seasons ?? []);
 
     private static HomeDashboard Dashboard(int count) => new([new ContinueWatchingItem(Summary(7, "电影"), 500, 1000)],
         [], [], new Dictionary<LibraryType, int> { [LibraryType.Video] = count }, []);

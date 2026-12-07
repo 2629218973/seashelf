@@ -198,6 +198,27 @@ public sealed class SqliteDataTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ReadingSeasonsDistinguishesUnknownNumberFromSpecials()
+    {
+        using var store = await Store.CreateAsync();
+        var library = await store.AddLibraryAsync();
+        var series = new RecognitionPlan(null, ItemType.Series, "剧集", 2023, null, null, 0, MatchState.Unmatched);
+        var unknown = new RecognitionPlan(null, ItemType.Season, "未知季", null, null, null, 0,
+            MatchState.Unmatched, Parent: series);
+        var specials = unknown with { Title = "特别篇", SeasonNumber = 0 };
+        var episode = new RecognitionPlan(null, ItemType.Episode, "第 1 集", null, null, null, 0,
+            MatchState.Unmatched, EpisodeNumber: 1, Parent: unknown);
+        await store.Scan.CommitAsync(library.Id, [Write(library, "unknown.mkv", episode),
+            Write(library, "special.mkv", episode with { SeasonNumber = 0, Parent = specials })]);
+
+        var item = Assert.Single((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Series]))).Items);
+        var seasons = await store.Items.GetSeasonsAsync(item.Id);
+        Assert.Collection(seasons,
+            known => { Assert.Equal(0, known.Number); Assert.Equal(1, known.EpisodeCount); },
+            pending => { Assert.Null(pending.Number); Assert.Equal(1, pending.EpisodeCount); });
+    }
+
+    [Fact]
     public async Task ManualEpisodeRecognitionCreatesAndUpdatesTheFullChainAtomically()
     {
         using var store = await Store.CreateAsync();

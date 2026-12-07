@@ -137,8 +137,8 @@ public sealed class ItemRepository(IDbContextFactory<SeaShelfDbContext> factory)
 
     private static Task<SeasonInfo[]> ReadSeasonsAsync(SeaShelfDbContext db, long id, CancellationToken ct) =>
         db.Items.AsNoTracking().Where(x => x.ParentId == id && x.Type == ItemType.Season)
-            .OrderBy(x => x.SeasonNumber).ThenBy(x => x.Id)
-            .Select(x => new SeasonInfo(x.Id, x.SeasonNumber ?? 0, x.Title, x.Children.Count(y => y.Type == ItemType.Episode)))
+            .OrderBy(x => x.SeasonNumber == null).ThenBy(x => x.SeasonNumber).ThenBy(x => x.Id)
+            .Select(x => new SeasonInfo(x.Id, x.SeasonNumber, x.Title, x.Children.Count(y => y.Type == ItemType.Episode)))
             .ToArrayAsync(ct);
 
     private static IOrderedQueryable<ItemRow> Order<T>(IQueryable<ItemRow> items,

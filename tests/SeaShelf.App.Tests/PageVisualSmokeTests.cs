@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using SeaShelf.App.Pages;
 using SeaShelf.App.ViewModels;
@@ -72,6 +73,44 @@ public sealed class PageVisualSmokeTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
+    public async Task PendingSeasonDropdownWritesTheSpecialSeasonNumber()
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var input = new SeasonInput();
+                var page = new PendingRecognitionView { DataContext = input };
+                page.Measure(new Size(1000, 900));
+                page.Arrange(new Rect(0, 0, 1000, 900));
+                page.UpdateLayout();
+                var combo = Descendants<ComboBox>(page).Single(box => box.IsEditable);
+
+                combo.SetCurrentValue(Selector.SelectedIndexProperty, 0);
+
+                Assert.Equal("0", input.SeasonNumber);
+                finished.SetResult();
+            }
+            catch (Exception failure)
+            {
+                finished.SetException(failure);
+            }
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    private sealed class SeasonInput
+    {
+        public bool HasSelection => true;
+        public bool CanChooseSeason => true;
+        public string SeasonNumber { get; set; } = "3";
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject

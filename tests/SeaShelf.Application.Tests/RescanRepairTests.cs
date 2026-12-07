@@ -58,6 +58,9 @@ public sealed class RescanRepairTests
             Assert.Null(await store.Recognition.FindBindingAsync(library.Id, observed[0].RelativePath, observed[0].SizeBytes));
             store.Network.SetOnline(true);
             await scan.ScanAsync(new ScanScope(Full: true));
+            Assert.Equal(1, (await store.Scrapes.GetCountsAsync()).Pending);
+            Assert.Null((await store.Items.GetSeasonsAsync(series.Id)).Single().Number);
+            await store.RecognitionService().SetSeasonNumberAsync(season.Id, 1);
         }
 
         Assert.Equal(28, (await store.Scrapes.GetCountsAsync()).Pending);

@@ -63,9 +63,14 @@ public sealed class ScanRepository(
                 var previousItem = existing?.Item;
                 var preserveMovie = previousItem is { Type: ItemType.Movie } &&
                     (previousItem.MatchState == MatchState.ManualMatched ||
-                        plan is { Type: ItemType.Episode } && (plan.SeasonNumber is null || plan.EpisodeNumber is null));
+                        plan is { Type: ItemType.Episode, EpisodeNumber: null });
+                var preserveEpisode = previousItem is { Type: ItemType.Episode } &&
+                    (plan.ExistingItemId != previousItem.Id || plan.SeasonNumber != previousItem.SeasonNumber ||
+                        plan.ProviderId != previousItem.ProviderId || plan.Title != previousItem.Title) &&
+                    await HasManualBindingAsync(db, previousItem, write.File, ct).ConfigureAwait(false);
+                var preserveItem = preserveMovie || preserveEpisode;
                 var fallback = previousItem?.Type == plan.Type ? previousItem : null;
-                var item = preserveMovie ? previousItem!
+                var item = preserveItem ? previousItem!
                     : await RecognitionRepository.ApplyPlanAsync(db, libraryId, plan, fallback, now, isScan: true, ct)
                         .ConfigureAwait(false);
                 var file = existing ?? new FileRow { PathKey = key };
@@ -78,9 +83,14 @@ public sealed class ScanRepository(
                     files.Add(key, file);
                 }
 
-                if (!preserveMovie && plan.SaveBinding)
+                var confirmedSeason = item.Type == ItemType.Episode &&
+                    item.Parent is { MatchState: MatchState.ManualMatched, SeasonNumber: not null };
+                if (!preserveItem && (plan.SaveBinding || confirmedSeason))
+                {
+                    var binding = confirmedSeason ? plan with { MatchState = MatchState.ManualMatched } : plan;
                     await RecognitionRepository.SaveBindingAsync(db, item, write.File.RelativePath,
-                        write.File.SizeBytes, plan, now, ct).ConfigureAwait(false);
+                        write.File.SizeBytes, binding, now, ct).ConfigureAwait(false);
+                }
 
                 if (previousItem is { Type: ItemType.Movie } && item.Type == ItemType.Episode)
                     reclassifications.Add(new MovieReclassification(previousItem, item, file, write.File.RelativePath));
@@ -136,6 +146,13 @@ public sealed class ScanRepository(
 
             return changed;
         }, ct);
+    }
+
+    private static Task<bool> HasManualBindingAsync(SeaShelfDbContext db, ItemRow item, FileObservation file, CancellationToken ct)
+    {
+        var key = ItemValues.RelativePathKey(file.RelativePath);
+        return db.Bindings.AnyAsync(x => x.LibraryId == item.LibraryId && x.ItemId == item.Id &&
+            x.RelativePath == key && x.SizeBytes == file.SizeBytes && x.BoundBy == BindingSource.Manual, ct);
     }
 
     private static void UpdateFile(FileRow file, FileObservation observation, DateTimeOffset now)

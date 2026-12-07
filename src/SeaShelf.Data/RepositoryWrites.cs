@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SeaShelf.Data.Abstractions;
@@ -22,6 +23,9 @@ internal sealed class RepositoryWrites(IDbContextFactory<SeaShelfDbContext> fact
 
 internal static class ItemValues
 {
+    internal static string EpisodeProviderId(string seriesId, int seasonNumber, int episodeNumber) =>
+        string.Create(CultureInfo.InvariantCulture, $"{seriesId}:{seasonNumber}:{episodeNumber}");
+
     internal static string FullPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     internal static string PathKey(string path) => FullPath(path).ToUpperInvariant();
     internal static string RelativePathKey(string path)

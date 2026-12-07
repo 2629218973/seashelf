@@ -49,6 +49,7 @@ public interface IRecognitionWriter
         long libraryId, ItemType type, string title, int? year, string? originalTitle, long? parentId,
         CancellationToken ct = default);
     Task<bool> ApplyRecognitionAsync(long itemId, RecognitionPlan plan, CancellationToken ct = default);
+    Task SetSeasonNumberAsync(long itemId, int seasonNumber, CancellationToken ct = default);
     Task<bool> SetDismissedAsync(long itemId, bool dismissed, CancellationToken ct = default);
 }
 

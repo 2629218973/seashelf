@@ -113,6 +113,14 @@ public abstract class PageViewModel : IPageViewModel, INotifyPropertyChanged
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
 
+    protected static int ParseSeasonNumber(string text)
+    {
+        if (int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture,
+                out var number) && number is >= 0 and <= 999)
+            return number;
+        throw new ArgumentException("请输入 0 至 999 的季号。0 表示特别篇。");
+    }
+
     protected static void OnUi(IUiDispatcher dispatcher, Func<Task> callback) =>
         _ = dispatcher.InvokeAsync(() => _ = callback());
 

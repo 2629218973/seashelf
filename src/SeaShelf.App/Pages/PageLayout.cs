@@ -84,6 +84,42 @@ internal static class PageLayout
         return combo;
     }
 
+    public static ComboBox SeasonNumberChoice()
+    {
+        var combo = new ComboBox
+        {
+            IsEditable = true,
+            IsTextSearchEnabled = false,
+            MinWidth = 96,
+            Margin = new Thickness(0, 4, 8, 4),
+            ItemsSource = Enumerable.Range(0, 11).Select(number => number.ToString(CultureInfo.InvariantCulture)).ToArray()
+        };
+        combo.SetValue(AutomationProperties.NameProperty, "季号（0 表示特别篇）");
+        combo.SetBinding(ComboBox.TextProperty, new Binding("SeasonNumber")
+        {
+            Mode = BindingMode.TwoWay,
+            UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+        });
+        return combo;
+    }
+
+    public static ComboBox LocalSeasonChoice(string items, string selected, string name)
+    {
+        var combo = Choice(items, selected, "", name);
+        var label = TemplateLabel("Number");
+        label.SetBinding(TextBlock.TextProperty, new Binding("Number")
+        {
+            Converter = new PageValueConverter(value => value switch
+            {
+                0 => "特别篇",
+                int number => $"第 {number} 季",
+                _ => "季号未知"
+            })
+        });
+        combo.ItemTemplate = new DataTemplate { VisualTree = label };
+        return combo;
+    }
+
     public static WrapPanel Toolbar(params UIElement[] controls)
     {
         var row = new WrapPanel { Margin = new(0, 0, 0, 12) };

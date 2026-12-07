@@ -134,6 +134,17 @@ public sealed class RecognitionService(
             Publish(itemId, item.LibraryId);
     }
 
+    public async Task SetSeasonNumberAsync(long itemId, int seasonNumber, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(seasonNumber);
+        var item = await RequireItemAsync(itemId, ct).ConfigureAwait(false);
+        if (item.Type is not (ItemType.Season or ItemType.Episode))
+            throw new InvalidOperationException("请选择本地季或该季中的一集。");
+
+        await writer.SetSeasonNumberAsync(itemId, seasonNumber, ct).ConfigureAwait(false);
+        Publish(itemId, item.LibraryId);
+    }
+
     public async Task RecheckAsync(long itemId, CancellationToken ct = default)
     {
         var item = await RequireItemAsync(itemId, ct).ConfigureAwait(false);
@@ -203,10 +214,11 @@ public sealed class RecognitionService(
 
         if (useFolder)
             matched = matched with { GroupingKey = "directory:" + seriesDirectory.ToUpperInvariant() };
-        var season = directorySeason ?? evidence.Season ?? (evidence.Episode.HasValue ? 1 : (int?)null);
+        var season = directorySeason ?? evidence.Season;
         var episode = new RecognitionPlan(null, ItemType.Episode, EpisodeTitle(evidence, title), null,
             null, null, matched.Confidence, matched.MatchState, evidence.RawTitle, season, evidence.Episode);
-        return ApplySeriesIdentity(episode, matched, season, evidence.Episode);
+        var seasonGroupingKey = season == null ? "directory:" + directory.ToUpperInvariant() : null;
+        return ApplySeriesIdentity(episode, matched, season, evidence.Episode, seasonGroupingKey: seasonGroupingKey);
     }
 
     private bool HasNumberedNeighbors(string directory, int episodeNumber, CancellationToken ct)
@@ -344,12 +356,12 @@ public sealed class RecognitionService(
     }
 
     private static RecognitionPlan ApplySeriesIdentity(RecognitionPlan item, RecognitionPlan series,
-        int? seasonNumber, int? episodeNumber, long? seasonId = null)
+        int? seasonNumber, int? episodeNumber, long? seasonId = null, string? seasonGroupingKey = null)
     {
         var knownEpisode = series.ProviderId != null && seasonNumber != null && episodeNumber != null;
         var season = new RecognitionPlan(seasonId, ItemType.Season, seasonNumber == 0 ? "特别篇" :
             seasonNumber is { } number ? $"第 {number} 季" : "未知季", null, null, null, series.Confidence, series.MatchState,
-            SeasonNumber: seasonNumber, Parent: series);
+            SeasonNumber: seasonNumber, Parent: series, GroupingKey: seasonGroupingKey);
         if (item.Type == ItemType.Season)
             return season;
 

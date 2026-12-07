@@ -73,6 +73,8 @@ public interface IRecognitionService
     Task AcceptCandidateAsync(long itemId, RecognitionCandidate candidate, CancellationToken ct = default);
     Task<long> CreateManualItemAsync(ManualItemInput input, CancellationToken ct = default);
     Task UpdateManualItemAsync(long itemId, ManualItemInput input, CancellationToken ct = default);
+    /// <summary>Assigns the season number to a local season selected directly or through one of its episodes.</summary>
+    Task SetSeasonNumberAsync(long itemId, int seasonNumber, CancellationToken ct = default);
     Task DismissPendingAsync(long itemId, CancellationToken ct = default);
     Task RecheckAsync(long itemId, CancellationToken ct = default);
 }

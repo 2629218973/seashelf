@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SeaShelf.Data.Abstractions;
 using SeaShelf.Domain;
@@ -97,6 +96,9 @@ public sealed class RecognitionRepository(
             return true;
         }, ct);
 
+    public Task SetSeasonNumberAsync(long itemId, int seasonNumber, CancellationToken ct = default) =>
+        writes.RunAsync(db => SeasonCorrection.ApplyAsync(db, itemId, seasonNumber, time.GetUtcNow(), ct), ct);
+
     public Task<bool> SetDismissedAsync(long itemId, bool dismissed, CancellationToken ct = default) =>
         writes.RunAsync(async db =>
         {
@@ -159,6 +161,27 @@ public sealed class RecognitionRepository(
             parent = await ApplyPlanAsync(db, libraryId, plan.Parent, null, now, isScan, ct).ConfigureAwait(false);
         }
 
+        if (item is { Type: ItemType.Season, SeasonNumber: { } storedNumber } && plan.SeasonNumber != storedNumber)
+            plan = plan with { SeasonNumber = storedNumber, Title = item.Title };
+
+        if (plan.Type == ItemType.Episode && parent?.SeasonNumber is { } seasonNumber && plan.SeasonNumber != seasonNumber)
+        {
+            plan = plan with { SeasonNumber = seasonNumber };
+            if (plan.EpisodeNumber is { } episodeNumber && parent.Parent is { Provider: { } providerName, ProviderId: { } seriesId } series)
+                plan = plan with
+                {
+                    Provider = providerName,
+                    ProviderId = ItemValues.EpisodeProviderId(seriesId, seasonNumber, episodeNumber),
+                    MatchState = series.MatchState,
+                    Confidence = series.MatchConfidence ?? 0,
+                    EnqueueScrape = true
+                };
+        }
+        else if (item is { Type: ItemType.Episode, SeasonNumber: { } storedSeason } && parent == null && plan.SeasonNumber != storedSeason)
+        {
+            plan = plan with { SeasonNumber = storedSeason, Provider = item.Provider, ProviderId = item.ProviderId };
+        }
+
         item ??= await FindSharedItemAsync(db, libraryId, plan, parent, ct).ConfigureAwait(false);
         item ??= fallback;
         if (item == null)
@@ -209,15 +232,13 @@ public sealed class RecognitionRepository(
 
         foreach (var episode in episodes)
         {
-            var seasonNumber = seasons[episode.ParentId!.Value].SeasonNumber ?? episode.SeasonNumber;
-            if (seasonNumber == null)
+            if (seasons[episode.ParentId!.Value].SeasonNumber is not { } seasonNumber || episode.EpisodeNumber is not { } number)
                 continue;
 
-            var id = string.Create(CultureInfo.InvariantCulture, $"{series.ProviderId}:{seasonNumber}:{episode.EpisodeNumber}");
-            var oldId = previous.ProviderId is null ? null
-                : string.Create(CultureInfo.InvariantCulture, $"{previous.ProviderId}:{seasonNumber}:{episode.EpisodeNumber}");
+            var id = ItemValues.EpisodeProviderId(series.ProviderId!, seasonNumber, number);
+            var oldId = previous.ProviderId is null ? null : ItemValues.EpisodeProviderId(previous.ProviderId, seasonNumber, number);
             var changed = (episode.Provider, episode.ProviderId) != (provider, id);
-            if (episode.MatchState == MatchState.ManualMatched && changed
+            if (episode.MatchState == MatchState.ManualMatched && episode.ProviderId != null && changed
                 && (oldId == null || (episode.Provider, episode.ProviderId) != (previous.Provider, oldId)))
                 continue;
 
@@ -258,6 +279,11 @@ public sealed class RecognitionRepository(
         {
             if (plan.Type == ItemType.Episode && plan.EpisodeNumber == null)
                 return null;
+
+            if (plan.Type == ItemType.Season && plan.GroupingKey != null)
+                return local.FirstOrDefault(x => x.Parent == parent && x.GroupingKey == plan.GroupingKey)
+                    ?? (parent.Id == 0 ? null : await items.FirstOrDefaultAsync(x => x.ParentId == parent.Id
+                        && x.GroupingKey == plan.GroupingKey, ct).ConfigureAwait(false));
 
             var sibling = local.FirstOrDefault(x => x.Parent == parent && x.SeasonNumber == plan.SeasonNumber
                 && x.EpisodeNumber == plan.EpisodeNumber);

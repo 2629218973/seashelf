@@ -82,16 +82,26 @@ internal sealed class PageTestRecognition(PageTestLibrary library) : IRecognitio
     public long? Accepted { get; private set; }
     public long? Dismissed { get; private set; }
     public long? Rechecked { get; private set; }
+    public Func<long, CancellationToken, Task> RecheckAction { get; set; } = (_, _) => Task.CompletedTask;
+    public Func<long, RecognitionCandidate, Task> AcceptAction { get; set; } = (_, _) => Task.CompletedTask;
+    public Func<long, int, Task> SetSeasonAction { get; set; } = (_, _) => Task.CompletedTask;
+    public (long ItemId, int Number)? CorrectedSeason { get; private set; }
     public (long Id, ManualItemInput Input)? ManuallyUpdated { get; private set; }
     public IReadOnlyList<RecognitionCandidate> Candidates { get; set; } = [];
     public Task<IReadOnlyList<RecognitionCandidate>> SearchCandidatesAsync(ItemType type, string query, int? year, CancellationToken ct = default) =>
         Task.FromResult(Candidates);
     public Task<OperationResult<IReadOnlyList<RecognitionCandidate>>> SearchWithStatusAsync(ItemType type, string query, int? year,
         CancellationToken ct = default) => Task.FromResult(new OperationResult<IReadOnlyList<RecognitionCandidate>>(OperationStatus.Success, Candidates));
-    public Task AcceptCandidateAsync(long itemId, RecognitionCandidate candidate, CancellationToken ct = default)
+    public async Task AcceptCandidateAsync(long itemId, RecognitionCandidate candidate, CancellationToken ct = default)
     {
+        await AcceptAction(itemId, candidate);
         Accepted = itemId;
-        return RemoveAsync(itemId);
+        await RemoveAsync(itemId);
+    }
+    public async Task SetSeasonNumberAsync(long itemId, int seasonNumber, CancellationToken ct = default)
+    {
+        await SetSeasonAction(itemId, seasonNumber);
+        CorrectedSeason = (itemId, seasonNumber);
     }
     public Task DismissPendingAsync(long itemId, CancellationToken ct = default)
     {
@@ -101,7 +111,7 @@ internal sealed class PageTestRecognition(PageTestLibrary library) : IRecognitio
     public Task RecheckAsync(long itemId, CancellationToken ct = default)
     {
         Rechecked = itemId;
-        return Task.CompletedTask;
+        return RecheckAction(itemId, ct);
     }
     public Task<long> CreateManualItemAsync(ManualItemInput input, CancellationToken ct = default) => throw new NotSupportedException();
     public Task UpdateManualItemAsync(long itemId, ManualItemInput input, CancellationToken ct = default)
