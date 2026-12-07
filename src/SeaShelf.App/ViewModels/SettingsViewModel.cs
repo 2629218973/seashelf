@@ -14,6 +14,7 @@ public sealed class SettingsViewModel : PageViewModel
     private readonly ILibraryService library;
     private readonly IScanService scan;
     private readonly IScrapeService scrape;
+    private readonly INetworkMonitor network;
     private readonly IBackupService backup;
     private readonly ILogExporter logs;
     private readonly IDialogService dialogs;
@@ -24,18 +25,22 @@ public sealed class SettingsViewModel : PageViewModel
     private ScanProgress? progress;
     private BackupResult? backupResult;
     private string? notice;
+    private string? scrapeNotice;
     private bool isScanning;
     private bool isScraping;
+    private bool isCheckingConnection;
     private bool includeArtwork = true;
     private CancellationTokenSource? scanCancellation;
 
     public SettingsViewModel(ISettingsService settings, ILibraryService library, IScanService scan, IScrapeService scrape,
-        IBackupService backup, ILogExporter logs, IDialogService dialogs, IAppMessenger messenger, IUiDispatcher dispatcher)
+        IBackupService backup, ILogExporter logs, INetworkMonitor network, IDialogService dialogs,
+        IAppMessenger messenger, IUiDispatcher dispatcher)
     {
         this.settings = settings;
         this.library = library;
         this.scan = scan;
         this.scrape = scrape;
+        this.network = network;
         this.backup = backup;
         this.logs = logs;
         this.dialogs = dialogs;
@@ -48,6 +53,7 @@ public sealed class SettingsViewModel : PageViewModel
         FullScan = Command(() => ScanAsync(true));
         CancelScan = Command(() => scanCancellation?.Cancel());
         ScrapeNow = Command(ScrapeNowAsync);
+        CheckConnection = Command(CheckConnectionAsync);
         ToggleScrape = Command(ToggleScrapeAsync);
         RetryScrape = Command(() => RunAsync(async () =>
         {
@@ -82,15 +88,31 @@ public sealed class SettingsViewModel : PageViewModel
         private set
         {
             if (Set(ref queue, value))
+            {
                 Changed(nameof(ScrapeToggleLabel));
+                Changed(nameof(ConnectionStatus));
+            }
         }
     }
     public string ScrapeToggleLabel => Queue?.IsPaused == true ? "恢复队列" : "暂停队列";
+    public string ConnectionStatus => Queue?.IsOnline switch
+    {
+        true => "最近一次检测可连接 TMDB 域名。",
+        false => "当前未确认可连接 TMDB 域名。",
+        null => "正在读取 TMDB 连接状态…"
+    };
+    public string ProxyStatus => settings.Current.Metadata.Proxy.Enabled
+        ? "代理已启用，刮削使用已保存的代理设置。"
+        : "代理未启用，刮削使用直连。";
+    public string ApiKeyStatus => HasApiKey ? "TMDB API 密钥已保存，连接检测只检查域名可达性。"
+        : "尚未保存 TMDB API 密钥。";
     public ScanProgress? Progress { get => progress; private set => Set(ref progress, value); }
     public BackupResult? BackupResult { get => backupResult; private set => Set(ref backupResult, value); }
     public string? Notice { get => notice; private set => Set(ref notice, value); }
+    public string? ScrapeNotice { get => scrapeNotice; private set => Set(ref scrapeNotice, value); }
     public bool IsScanning { get => isScanning; private set => Set(ref isScanning, value); }
     public bool IsScraping { get => isScraping; private set => Set(ref isScraping, value); }
+    public bool IsCheckingConnection { get => isCheckingConnection; private set => Set(ref isCheckingConnection, value); }
     public bool IncludeArtwork { get => includeArtwork; set => Set(ref includeArtwork, value); }
     public string Version => typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
         ?.InformationalVersion.Split('+')[0] ?? "1.0.0";
@@ -102,6 +124,7 @@ public sealed class SettingsViewModel : PageViewModel
     public ICommand FullScan { get; }
     public ICommand CancelScan { get; }
     public ICommand ScrapeNow { get; }
+    public ICommand CheckConnection { get; }
     public ICommand ToggleScrape { get; }
     public ICommand RetryScrape { get; }
     public ICommand CreateBackup { get; }
@@ -111,6 +134,8 @@ public sealed class SettingsViewModel : PageViewModel
     protected override Task OnActivateAsync(object? parameter)
     {
         Draft = new SettingsDraft(settings.Current);
+        Changed(nameof(ProxyStatus));
+        Changed(nameof(ApiKeyStatus));
         return RefreshAsync();
     }
 
@@ -119,6 +144,8 @@ public sealed class SettingsViewModel : PageViewModel
         Notice = null;
         await settings.SaveAsync(Draft.ToSettings());
         Draft = new SettingsDraft(settings.Current);
+        Changed(nameof(ProxyStatus));
+        Changed(nameof(ApiKeyStatus));
         Notice = "设置已保存。";
     });
 
@@ -202,21 +229,70 @@ public sealed class SettingsViewModel : PageViewModel
         }
     });
 
-    private Task ScrapeNowAsync() => RunAsync(async () =>
+    public Task ScrapeNowAsync() => RunAsync(async () =>
     {
+        ScrapeNotice = null;
+        var current = await scrape.GetStatusAsync();
+        Queue = current;
+        if (current.Pending == 0)
+        {
+            ScrapeNotice = current.Running > 0 ? "队列已有任务正在执行。" : "当前无待处理任务。";
+            return;
+        }
+        if (current.IsPaused)
+        {
+            ScrapeNotice = "刮削队列已暂停。恢复队列后继续处理。";
+            return;
+        }
+        if (!HasApiKey)
+        {
+            ScrapeNotice = "请先填写并保存 TMDB API 密钥。待处理任务仍在队列中。";
+            return;
+        }
+        if (!current.IsOnline)
+        {
+            ScrapeNotice = "当前无法连接 TMDB。待处理任务仍在队列中，可先检测连接。";
+            return;
+        }
+
         IsScraping = true;
         try
         {
             var result = await scrape.RunNowAsync();
             Queue = await scrape.GetStatusAsync();
-            Notice = result.StoppedOffline ? "当前离线，待处理条目将保留在队列中。"
-                : $"刮削完成。成功 {result.Succeeded}，失败 {result.Failed}，待处理 {result.Pending}。";
+            ScrapeNotice = result switch
+            {
+                { StoppedOffline: true } => "刮削期间 TMDB 连接不可用，剩余任务会保留在队列中。",
+                { Succeeded: 0, Failed: 0, Pending: > 0 } => $"本次未处理任务。队列仍有 {result.Pending} 个待处理。",
+                { Succeeded: 0, Failed: 0, Pending: 0 } => "当前无待处理任务。",
+                _ => $"本次刮削成功 {result.Succeeded}，失败 {result.Failed}，待处理 {result.Pending}。"
+            };
         }
         finally
         {
             IsScraping = false;
         }
     });
+
+    public Task CheckConnectionAsync() => RunAsync(async () =>
+    {
+        ScrapeNotice = null;
+        IsCheckingConnection = true;
+        try
+        {
+            await network.RefreshAsync();
+            Queue = await scrape.GetStatusAsync();
+            ScrapeNotice = network.IsOnline ? "TMDB 域名可达。" : settings.Current.Metadata.Proxy.Enabled
+                ? "无法连接 TMDB。请检查代理服务是否运行，以及代理地址和端口。"
+                : "直连 TMDB 失败。若使用代理，请启用并保存代理设置后重新检测。";
+        }
+        finally
+        {
+            IsCheckingConnection = false;
+        }
+    });
+
+    private bool HasApiKey => !string.IsNullOrWhiteSpace(settings.Current.Metadata.TmdbApiKey);
 
     private Task ToggleScrapeAsync() => RunAsync(async () =>
     {

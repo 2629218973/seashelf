@@ -31,17 +31,15 @@ public sealed class SettingsView : UserControl
             BoundText("Progress.CurrentPath"), Check("启动后自动增量扫描", "Draft.AutoScan"),
             Field("探测并发数", "Draft.ProbeConcurrency")));
 
-        var connection = BoundText("Queue.IsOnline");
-        connection.SetBinding(TextBlock.TextProperty, new Binding("Queue.IsOnline")
-        {
-            Converter = new PageValueConverter(value => value is true ? "网络可用" : "离线")
-        });
-        var scrape = Surface(Stack(Heading("刮削", 20), connection,
+        var scrape = Surface(Stack(Heading("刮削", 20), BoundText("ConnectionStatus"), BoundText("ProxyStatus"),
             Toolbar(BoundText("Queue.Pending", "待处理 {0}"), BoundText("Queue.Running", "执行中 {0}"),
                 BoundText("Queue.Done", "已完成 {0}"), BoundText("Queue.Failed", "失败 {0}")),
-            BoundText("Queue.LastError"), Toolbar(Button("立即刮削", "ScrapeNow"), BoundButton("ScrapeToggleLabel", "ToggleScrape"),
-                Button("重试失败任务", "RetryScrape")), Loading("IsScraping", "正在刮削…"),
+            BoundText("Queue.LastError"), Toolbar(Button("检测连接", "CheckConnection"), Button("立即刮削", "ScrapeNow"),
+                BoundButton("ScrapeToggleLabel", "ToggleScrape"), Button("重试失败任务", "RetryScrape")),
+            Loading("IsCheckingConnection", "正在检测已保存设置下的 TMDB 连接…"),
+            Loading("IsScraping", "正在刮削…"), BoundText("ScrapeNotice"),
             Secret("TMDB API 密钥", draft => draft.TmdbApiKey, (draft, value) => draft.TmdbApiKey = value),
+            BoundText("ApiKeyStatus"),
             Toolbar(Field("首选语言", "Draft.MetadataLanguage"), Field("备用语言", "Draft.FallbackLanguage"),
                 Field("刮削并发数", "Draft.MetadataConcurrency")),
             Check("对刮削启用 HTTP / SOCKS 代理", "Draft.ProxyEnabled"), Field("代理地址", "Draft.ProxyUrl")));

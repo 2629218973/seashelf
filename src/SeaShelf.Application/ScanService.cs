@@ -263,7 +263,7 @@ public sealed class ScanService : IScanService, ILifecycleParticipant
             var stored = await files.FindAsync(library.Id, file.Path, ct).ConfigureAwait(false);
             if (stored != null && stored.SizeBytes == file.SizeBytes && stored.ModifiedAtUtc == file.ModifiedAtUtc)
             {
-                if (stored.Missing &&
+                if (!full && stored.Missing &&
                     await work.RestoreUnchangedFileAsync(library.Id, file, ct).ConfigureAwait(false))
                     return new PreparedFile(Restored: true);
                 if (!stored.Missing && !full)
@@ -274,7 +274,8 @@ public sealed class ScanService : IScanService, ILifecycleParticipant
             file = file with
             {
                 Probe = new FileProbe(probe.DurationMs, probe.Width, probe.Height, probe.Container, probe.VideoCodec,
-                    probe.AudioCodec, probe.AudioTracks, probe.SubtitleTracks)
+                    probe.AudioCodec, probe.AudioTracks, probe.SubtitleTracks),
+                FullScan = full
             };
             var plan = await recognition.PlanAsync(library, file, ct).ConfigureAwait(false);
             return new PreparedFile(new ScanWrite(file, plan));

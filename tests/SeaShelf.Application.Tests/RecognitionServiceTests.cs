@@ -206,6 +206,62 @@ public sealed class RecognitionServiceTests(ITestOutputHelper output)
         Assert.Equal(3, (await store.Scrapes.GetCountsAsync()).Pending);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NumberedVideosInSeriesFolderScanIntoOneSeasonWithoutNetwork(bool seriesFolderIsLibraryRoot)
+    {
+        using var store = await CoreAppTestStore.CreateAsync();
+        var library = await store.AddLibraryAsync(seriesFolderIsLibraryRoot ? "剑来" : "视频");
+        var folder = seriesFolderIsLibraryRoot ? library.RootPath : Path.Combine(library.RootPath, "剑来");
+        store.FileSystem.AddDirectory(folder);
+        for (var number = 1; number <= 27; number++)
+        {
+            var fileName = (seriesFolderIsLibraryRoot, number) switch
+            {
+                (true, 1) => "01.mp4",
+                (true, 2) => "[字幕组] [02] [4K] [HEVC].mp4",
+                (true, 3) => "０３ [国配] 4K.mp4",
+                _ => FormattableString.Invariant($"{number:00} 4K.mp4")
+            };
+            store.FileSystem.AddFile(Path.Combine(folder, fileName));
+        }
+
+        store.Network.SetOnline(false);
+        var summary = await store.ScanService().ScanAsync(new ScanScope());
+
+        Assert.Equal(27, summary.Added);
+        Assert.Empty((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Movie]))).Items);
+        var series = Assert.Single((await store.Items.QueryItemsAsync(new ItemQuery([ItemType.Series]))).Items);
+        Assert.Equal("剑来", series.Title);
+        var season = Assert.Single(await store.Items.GetSeasonsAsync(series.Id));
+        Assert.Equal(1, season.Number);
+        var episodes = await store.Items.GetEpisodesAsync(season.Id);
+        Assert.Equal(Enumerable.Range(1, 27), episodes.Select(episode => episode.Number));
+        Assert.Empty(store.Provider.Searches);
+    }
+
+    [Fact]
+    public async Task FlatMovieLibraryDoesNotTreatNumericTitlesOrNumberedTitlesAsEpisodes()
+    {
+        using var store = await CoreAppTestStore.CreateAsync();
+        var library = await store.AddLibraryAsync("电影");
+        var folder = Path.Combine(library.RootPath, "合集");
+        store.FileSystem.AddDirectory(folder);
+        foreach (var name in new[] { "12.Angry.Men.1957.mkv", "1917.2019.4K.mkv", "300 (2006) 1080p.mkv",
+            "13 4K.mkv", "27.mkv", "31 [1080p].mkv", "14.srt", "15.nfo" })
+            store.FileSystem.AddFile(Path.Combine(folder, name));
+
+        store.Network.SetOnline(false);
+        await store.ScanService().ScanAsync(new ScanScope());
+
+        var all = (await store.Items.QueryItemsAsync(new ItemQuery([]))).Items;
+        Assert.Equal(6, all.Count);
+        Assert.All(all, item => Assert.Equal(ItemType.Movie, item.Type));
+        Assert.Contains(all, item => item.Title == "1917" && item.Year == 2019);
+        Assert.Contains(all, item => item.Title == "300" && item.Year == 2006);
+    }
+
     [Fact]
     public async Task MusicGroupsByAlbumArtistOrDirectoryAndReadsFolderCoverWithoutNetwork()
     {

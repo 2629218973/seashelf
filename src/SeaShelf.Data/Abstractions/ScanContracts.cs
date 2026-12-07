@@ -12,7 +12,8 @@ public sealed record FileProbe(
 }
 
 public sealed record FileObservation(
-    string Path, string RelativePath, long SizeBytes, DateTimeOffset ModifiedAtUtc, FileProbe? Probe = null);
+    string Path, string RelativePath, long SizeBytes, DateTimeOffset ModifiedAtUtc, FileProbe? Probe = null,
+    bool FullScan = false);
 
 public sealed record RecognitionPlan(
     long? ExistingItemId, ItemType Type, string Title, int? Year, string? Provider,

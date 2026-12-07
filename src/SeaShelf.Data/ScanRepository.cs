@@ -48,6 +48,7 @@ public sealed class ScanRepository(
             var files = await db.Files.Include(x => x.Item).Where(x => keys.Contains(x.PathKey))
                 .ToDictionaryAsync(x => x.PathKey, ct).ConfigureAwait(false);
             var results = new List<(string RelativePath, FileRow File, bool Added)>(writes.Count);
+            var reclassifications = new List<MovieReclassification>();
             var now = time.GetUtcNow();
             db.ChangeTracker.AutoDetectChangesEnabled = false;
 
@@ -59,9 +60,14 @@ public sealed class ScanRepository(
                     throw new InvalidOperationException("The file path belongs to another library.");
 
                 var plan = write.Recognition;
-                var fallback = existing?.Item.Type == plan.Type ? existing.Item : null;
-                var item = await RecognitionRepository.ApplyPlanAsync(db, libraryId, plan, fallback, now, isScan: true, ct)
-                    .ConfigureAwait(false);
+                var previousItem = existing?.Item;
+                var preserveMovie = previousItem is { Type: ItemType.Movie } &&
+                    (previousItem.MatchState == MatchState.ManualMatched ||
+                        plan is { Type: ItemType.Episode } && (plan.SeasonNumber is null || plan.EpisodeNumber is null));
+                var fallback = previousItem?.Type == plan.Type ? previousItem : null;
+                var item = preserveMovie ? previousItem!
+                    : await RecognitionRepository.ApplyPlanAsync(db, libraryId, plan, fallback, now, isScan: true, ct)
+                        .ConfigureAwait(false);
                 var file = existing ?? new FileRow { PathKey = key };
                 file.Item = item;
                 UpdateFile(file, write.File, now);
@@ -72,15 +78,21 @@ public sealed class ScanRepository(
                     files.Add(key, file);
                 }
 
-                if (plan.SaveBinding)
+                if (!preserveMovie && plan.SaveBinding)
                     await RecognitionRepository.SaveBindingAsync(db, item, write.File.RelativePath,
                         write.File.SizeBytes, plan, now, ct).ConfigureAwait(false);
+
+                if (previousItem is { Type: ItemType.Movie } && item.Type == ItemType.Episode)
+                    reclassifications.Add(new MovieReclassification(previousItem, item, file, write.File.RelativePath));
 
                 results.Add((write.File.RelativePath, file, existing == null));
             }
 
             db.ChangeTracker.AutoDetectChangesEnabled = true;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (reclassifications.Count != 0)
+                await MovieReclassification.ReconcileAsync(db, reclassifications, now, ct).ConfigureAwait(false);
+
             return results.Select(x => new ScanCommitResult(x.RelativePath, x.File.ItemId, x.File.Id, x.Added)).ToArray();
         }, ct);
     }

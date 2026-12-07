@@ -20,7 +20,13 @@ public sealed class RecognitionService(
         var binding = await recognition.FindBindingAsync(library.Id, file.RelativePath, file.SizeBytes, ct)
             .ConfigureAwait(false);
         if (binding != null)
-            return ToPlan(binding);
+        {
+            if (!file.FullScan || library.Type != LibraryType.Video || binding.Type != ItemType.Movie
+                || binding.State == MatchState.ManualMatched)
+                return ToPlan(binding);
+
+            return await PlanVideoAsync(file, ct, ToPlan(binding)).ConfigureAwait(false);
+        }
 
         return library.Type switch
         {
@@ -154,24 +160,37 @@ public sealed class RecognitionService(
             Publish(itemId, item.LibraryId);
     }
 
-    private async Task<RecognitionPlan> PlanVideoAsync(FileObservation file, CancellationToken ct)
+    private async Task<RecognitionPlan> PlanVideoAsync(FileObservation file, CancellationToken ct,
+        RecognitionPlan? existingMovie = null)
     {
         var name = Path.GetFileNameWithoutExtension(file.Path);
         var directory = Path.GetDirectoryName(file.Path)!;
         var directorySeason = algorithm.DirectorySeason(Path.GetFileName(directory));
         var evidence = algorithm.Analyze(name, directorySeason.HasValue);
         var seriesDirectory = directorySeason.HasValue ? Path.GetDirectoryName(directory) ?? directory : directory;
+        var folder = Path.GetFileName(seriesDirectory);
+        var folderEvidence = folder.Length == 0 ? null : algorithm.Analyze(folder);
+        var seriesNfoPath = Path.Combine(seriesDirectory, "tvshow.nfo");
+        var numberedEpisode = false;
+        if (!directorySeason.HasValue && algorithm.BareEpisodeNumber(name) is { } number)
+        {
+            numberedEpisode = folderEvidence?.Title.Any(char.IsLetter) == true &&
+                (fileSystem.FileExists(seriesNfoPath) || HasNumberedNeighbors(directory, number, ct));
+            evidence = evidence with { Episode = numberedEpisode ? number : null };
+        }
+
         var isEpisode = evidence.Episode.HasValue || directorySeason.HasValue || evidence.Season.HasValue || evidence.AmbiguousEpisode;
+        if (existingMovie is not null && !evidence.Episode.HasValue)
+            return existingMovie;
+
         var type = isEpisode ? ItemType.Series : ItemType.Movie;
         NfoMetadata? local = null;
         if (!isEpisode)
             local = await nfo.TryReadAsync(file.Path, ct).ConfigureAwait(false);
-        else if (fileSystem.FileExists(Path.Combine(seriesDirectory, "tvshow.nfo")))
+        else if (fileSystem.FileExists(seriesNfoPath))
             local = await nfo.TryReadAsync(Path.Combine(seriesDirectory, "tvshow.mkv"), ct).ConfigureAwait(false);
 
-        var folder = Path.GetFileName(seriesDirectory);
-        var folderEvidence = folder.Length == 0 ? null : algorithm.Analyze(folder);
-        var useFolder = directorySeason.HasValue && folderEvidence is { Title.Length: > 0 };
+        var useFolder = (directorySeason.HasValue || numberedEpisode) && folderEvidence is { Title.Length: > 0 };
         var title = NonEmpty(local?.Title) ?? (useFolder ? folderEvidence!.Title : NonEmpty(evidence.Title)) ?? name;
         var year = local?.Year ?? evidence.Year ?? (useFolder ? folderEvidence!.Year : null);
         var artwork = new[] { "poster.jpg", "folder.jpg", "fanart.jpg" }
@@ -182,12 +201,47 @@ public sealed class RecognitionService(
         if (!isEpisode)
             return matched;
 
-        if (matched.ProviderId == null && matched.Year == null && useFolder)
+        if (useFolder)
             matched = matched with { GroupingKey = "directory:" + seriesDirectory.ToUpperInvariant() };
         var season = directorySeason ?? evidence.Season ?? (evidence.Episode.HasValue ? 1 : (int?)null);
         var episode = new RecognitionPlan(null, ItemType.Episode, EpisodeTitle(evidence, title), null,
             null, null, matched.Confidence, matched.MatchState, evidence.RawTitle, season, evidence.Episode);
         return ApplySeriesIdentity(episode, matched, season, evidence.Episode);
+    }
+
+    private bool HasNumberedNeighbors(string directory, int episodeNumber, CancellationToken ct)
+    {
+        try
+        {
+            if (fileSystem.FileExists(Path.Combine(directory, "movie.nfo")))
+                return false;
+
+            var extensions = settings.Current.Scan.VideoExtensions;
+            var episodes = new HashSet<int> { episodeNumber };
+            foreach (var entry in fileSystem.EnumerateEntries(directory))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (entry.IsDirectory || entry.IsReparsePoint)
+                    continue;
+
+                var extension = Path.GetExtension(entry.Path).TrimStart('.');
+                if (extensions.Any(configured => string.Equals(configured.TrimStart('.'), extension, StringComparison.OrdinalIgnoreCase)) &&
+                    algorithm.BareEpisodeNumber(Path.GetFileNameWithoutExtension(entry.Path)) is { } number)
+                {
+                    episodes.Add(number);
+                    if ((episodes.Contains(episodeNumber - 1) && episodes.Contains(episodeNumber - 2)) ||
+                        (episodes.Contains(episodeNumber - 1) && episodes.Contains(episodeNumber + 1)) ||
+                        (episodes.Contains(episodeNumber + 1) && episodes.Contains(episodeNumber + 2)))
+                        return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return false;
     }
 
     private async Task<RecognitionPlan> MatchVideoAsync(ItemType type, string title, int? year, string original,

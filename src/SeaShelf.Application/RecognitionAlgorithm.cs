@@ -68,6 +68,18 @@ public partial class RecognitionAlgorithm
         return match.Success && match.Length == normalized.Length ? Number(match.Groups["number"].Value) : null;
     }
 
+    public virtual int? BareEpisodeNumber(string name)
+    {
+        var text = name.Normalize(NormalizationForm.FormKC).Trim();
+        if (YearMarker().IsMatch(text) || EpisodeRange().IsMatch(text) ||
+            SeasonMarker().IsMatch(text) || EpisodeMarker().IsMatch(text))
+            return null;
+
+        text = BracketedNumber().Replace(text, " ${number} ");
+        var cleaned = StripReleaseTags(text);
+        return BareNumber().IsMatch(cleaned) && Number(cleaned) is > 0 and var number ? number : null;
+    }
+
     public virtual double Score(string title, int? year, string candidateTitle, string? originalTitle,
         int? candidateYear, bool completeSeriesDirectory, bool localArtwork)
     {
@@ -216,6 +228,12 @@ public partial class RecognitionAlgorithm
 
     [GeneratedRegex(@"^(?<number>\d{1,3})(?=$|[ ._\-\[(])")]
     private static partial Regex NumericEpisode();
+
+    [GeneratedRegex(@"\[(?<number>[0-9]{2,3})\]")]
+    private static partial Regex BracketedNumber();
+
+    [GeneratedRegex(@"^[0-9]{2,3}$")]
+    private static partial Regex BareNumber();
 
     [GeneratedRegex(@"(?:\((?<number>19\d\d|20\d\d|2100)\)|\[(?<number>19\d\d|20\d\d|2100)\]|【(?<number>19\d\d|20\d\d|2100)】|(?<!\d)(?<number>19\d\d|20\d\d|2100)(?!\d))")]
     private static partial Regex YearMarker();

@@ -221,7 +221,7 @@ public sealed class PageViewModelTests
         var maintenance = new PageTestMaintenance();
         var dialogs = new PageTestDialogs { Folder = @"C:\Backups", File = @"C:\Backups\old.zip" };
         var bus = new AppMessenger();
-        var vm = new SettingsViewModel(maintenance, library, maintenance, maintenance, maintenance, maintenance,
+        var vm = new SettingsViewModel(maintenance, library, maintenance, maintenance, maintenance, maintenance, maintenance,
             dialogs, bus, new PageTestDispatcher());
         await vm.ActivateAsync(null);
         vm.Draft.DefaultVolume = "150";
@@ -247,6 +247,46 @@ public sealed class PageViewModelTests
         await vm.RestoreBackupAsync();
         Assert.Equal(1, maintenance.RestoreCalls);
         Assert.Contains("下次启动", vm.Notice);
+    }
+
+    [Fact]
+    public async Task SettingsDistinguishesEmptyQueueOfflineAndSavedProxy()
+    {
+        var maintenance = new PageTestMaintenance();
+        var vm = new SettingsViewModel(maintenance, new PageTestLibrary(), maintenance, maintenance, maintenance, maintenance,
+            maintenance, new PageTestDialogs(), new AppMessenger(), new PageTestDispatcher());
+        await vm.ActivateAsync(null);
+        vm.Draft.TmdbApiKey = "test-value";
+        await vm.SaveAsync();
+        Assert.Contains("已保存", vm.ApiKeyStatus);
+        Assert.DoesNotContain("test-value", vm.ApiKeyStatus);
+        Assert.Contains("未确认可连接 TMDB", vm.ConnectionStatus);
+        Assert.Contains("直连", vm.ProxyStatus);
+
+        await vm.ScrapeNowAsync();
+        Assert.Equal("当前无待处理任务。", vm.ScrapeNotice);
+        Assert.Equal(0, maintenance.ScrapeCalls);
+
+        vm.Draft.ProxyEnabled = true;
+        await vm.CheckConnectionAsync();
+        Assert.False(maintenance.ProbedProxy?.Enabled);
+        Assert.Contains("直连 TMDB 失败", vm.ScrapeNotice);
+        await vm.SaveAsync();
+        Assert.Contains("代理已启用", vm.ProxyStatus);
+        await vm.CheckConnectionAsync();
+        Assert.True(maintenance.ProbedProxy?.Enabled);
+        Assert.Contains("地址和端口", vm.ScrapeNotice);
+
+        maintenance.Status = maintenance.Status with { Pending = 2 };
+        await vm.ScrapeNowAsync();
+        Assert.Contains("待处理任务仍在队列中", vm.ScrapeNotice);
+        Assert.Equal(0, maintenance.ScrapeCalls);
+
+        maintenance.Status = maintenance.Status with { IsOnline = true };
+        await vm.CheckConnectionAsync();
+        Assert.Equal("TMDB 域名可达。", vm.ScrapeNotice);
+        await vm.ScrapeNowAsync();
+        Assert.Equal(1, maintenance.ScrapeCalls);
     }
 
     [Fact]

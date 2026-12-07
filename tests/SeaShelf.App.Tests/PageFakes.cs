@@ -152,7 +152,7 @@ internal sealed class PageTestPlayback : IPlaybackService
     public Task SelectExternalSubtitleAsync(ExternalSubtitle subtitle, CancellationToken ct = default) => Task.CompletedTask;
 }
 
-internal sealed class PageTestMaintenance : ISettingsService, IScanService, IScrapeService, IBackupService, ILogExporter
+internal sealed class PageTestMaintenance : ISettingsService, IScanService, IScrapeService, IBackupService, ILogExporter, INetworkMonitor
 {
     public AppSettings Current { get; private set; } = new();
     public bool IsRunning { get; set; }
@@ -160,9 +160,13 @@ internal sealed class PageTestMaintenance : ISettingsService, IScanService, IScr
     public ScanScope? Scope { get; private set; }
     public Func<CancellationToken, Task<ScanSummary>> Scan { get; set; } = _ => Task.FromResult(new ScanSummary(1, 0, 0, 0, 0, TimeSpan.Zero));
     public int RestoreCalls { get; private set; }
+    public int ScrapeCalls { get; private set; }
+    public bool IsOnline => Status.IsOnline;
+    public ProxySettings? ProbedProxy { get; private set; }
     public event EventHandler<SettingsChangedEventArgs>? Changed { add { } remove { } }
     public event EventHandler<ScanCompletedEventArgs>? Completed { add { } remove { } }
     public event EventHandler<ScrapeProgressEventArgs>? ProgressChanged { add { } remove { } }
+    public event EventHandler<bool>? OnlineChanged { add { } remove { } }
     public Task SaveAsync(AppSettings settings, CancellationToken ct = default)
     {
         if (settings.Playback.DefaultVolume > 100)
@@ -178,7 +182,16 @@ internal sealed class PageTestMaintenance : ISettingsService, IScanService, IScr
     }
     public Task EnqueueAsync(IReadOnlyCollection<long> itemIds, ScrapeReason reason, CancellationToken ct = default) => Task.CompletedTask;
     public Task<ScrapeQueueStatus> GetStatusAsync(CancellationToken ct = default) => Task.FromResult(Status);
-    public Task<ScrapeRunSummary> RunNowAsync(CancellationToken ct = default) => Task.FromResult(new ScrapeRunSummary(0, 0, 0, !Status.IsOnline));
+    public Task<ScrapeRunSummary> RunNowAsync(CancellationToken ct = default)
+    {
+        ScrapeCalls++;
+        return Task.FromResult(new ScrapeRunSummary(0, 0, 0, !Status.IsOnline));
+    }
+    public Task RefreshAsync(CancellationToken ct = default)
+    {
+        ProbedProxy = Current.Metadata.Proxy;
+        return Task.CompletedTask;
+    }
     public void Pause() => Status = Status with { IsPaused = true };
     public void Resume() => Status = Status with { IsPaused = false };
     public Task RetryFailedAsync(CancellationToken ct = default) => Task.CompletedTask;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SeaShelf.Data.Abstractions;
 using SeaShelf.Domain;
@@ -176,9 +177,73 @@ public sealed class RecognitionRepository(
             var refresh = !isScan || identity != (item.Provider, item.ProviderId);
             await ScrapeRepository.EnqueueItemAsync(db, item, provider, 100, now, ct, resetCompleted: refresh)
                 .ConfigureAwait(false);
+            if (refresh && item is { Type: ItemType.Series, Id: > 0, ProviderId: not null })
+                await QueueSeriesEpisodesAsync(db, item, identity, now, ct).ConfigureAwait(false);
         }
 
         return item;
+    }
+
+    private static async Task QueueSeriesEpisodesAsync(SeaShelfDbContext db, ItemRow series,
+        (string? Provider, string? ProviderId) previous, DateTimeOffset now, CancellationToken ct)
+    {
+        var seasons = await db.Items.Where(x => x.LibraryId == series.LibraryId && x.Type == ItemType.Season
+            && x.ParentId == series.Id).ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
+        if (seasons.Count == 0)
+            return;
+
+        var seasonIds = seasons.Keys.ToArray();
+        var episodes = await db.Items.Where(x => x.LibraryId == series.LibraryId && x.Type == ItemType.Episode
+            && x.ParentId != null && seasonIds.Contains(x.ParentId.Value) && x.EpisodeNumber != null)
+            .ToArrayAsync(ct).ConfigureAwait(false);
+        var provider = series.Provider!;
+        foreach (var season in seasons.Values)
+        {
+            if (season.MatchState == MatchState.ManualMatched)
+                continue;
+
+            season.MatchState = series.MatchState;
+            season.MatchConfidence = series.MatchConfidence;
+            ItemValues.Touch(season, now);
+        }
+
+        foreach (var episode in episodes)
+        {
+            var seasonNumber = seasons[episode.ParentId!.Value].SeasonNumber ?? episode.SeasonNumber;
+            if (seasonNumber == null)
+                continue;
+
+            var id = string.Create(CultureInfo.InvariantCulture, $"{series.ProviderId}:{seasonNumber}:{episode.EpisodeNumber}");
+            var oldId = previous.ProviderId is null ? null
+                : string.Create(CultureInfo.InvariantCulture, $"{previous.ProviderId}:{seasonNumber}:{episode.EpisodeNumber}");
+            var changed = (episode.Provider, episode.ProviderId) != (provider, id);
+            if (episode.MatchState == MatchState.ManualMatched && changed
+                && (oldId == null || (episode.Provider, episode.ProviderId) != (previous.Provider, oldId)))
+                continue;
+
+            var state = episode.MatchState == MatchState.ManualMatched ? MatchState.ManualMatched : series.MatchState;
+            if (changed || episode.MatchState != state)
+            {
+                episode.Provider = provider;
+                episode.ProviderId = id;
+                episode.MatchState = state;
+                episode.MatchConfidence = series.MatchConfidence;
+                ItemValues.Touch(episode, now);
+            }
+
+            await ScrapeRepository.EnqueueItemAsync(db, episode, provider, 100, now, ct, resetCompleted: changed)
+                .ConfigureAwait(false);
+            var files = await db.Files.Where(x => x.ItemId == episode.Id).ToArrayAsync(ct).ConfigureAwait(false);
+            var plan = new RecognitionPlan(episode.Id, episode.Type, episode.Title, episode.Year, provider, id,
+                episode.MatchConfidence ?? 0, state);
+            foreach (var file in files)
+            {
+                var library = await db.Libraries.FindAsync([series.LibraryId], ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("The matched series has no library.");
+                await SaveBindingAsync(db, episode, Path.GetRelativePath(library.RootPath, file.Path),
+                    file.SizeBytes, plan, now, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     private static async Task<ItemRow?> FindSharedItemAsync(SeaShelfDbContext db, long libraryId, RecognitionPlan plan,
@@ -189,12 +254,6 @@ public sealed class RecognitionRepository(
 
         var items = db.Items.Where(x => x.LibraryId == libraryId && x.Type == plan.Type);
         var local = db.Items.Local.Where(x => x.LibraryId == libraryId && x.Type == plan.Type);
-        if (plan.GroupingKey != null)
-        {
-            return local.FirstOrDefault(x => x.GroupingKey == plan.GroupingKey)
-                ?? await items.FirstOrDefaultAsync(x => x.GroupingKey == plan.GroupingKey, ct).ConfigureAwait(false);
-        }
-
         if (plan.Type is ItemType.Season or ItemType.Episode && parent != null)
         {
             if (plan.Type == ItemType.Episode && plan.EpisodeNumber == null)
@@ -217,6 +276,16 @@ public sealed class RecognitionRepository(
                     .OrderBy(x => x.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
             if (exact != null)
                 return exact;
+        }
+
+        if (plan.GroupingKey != null)
+        {
+            var grouped = local.FirstOrDefault(x => x.GroupingKey == plan.GroupingKey
+                && (!byProvider || x.Provider == null || x.ProviderId == null))
+                ?? await items.FirstOrDefaultAsync(x => x.GroupingKey == plan.GroupingKey
+                    && (!byProvider || x.Provider == null || x.ProviderId == null), ct).ConfigureAwait(false);
+            if (grouped != null || !byProvider)
+                return grouped;
         }
 
         if (plan.Year == null || plan.Type is not (ItemType.Movie or ItemType.Series))
